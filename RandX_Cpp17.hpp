@@ -3480,12 +3480,33 @@ namespace detail
 			return std::log(unit_exponential) / shape + std::log(scale);
 		}
 
+		template <class T>
+		inline bool RequiresScaledWeibull(T shape, T scale)
+		{
+			if (shape >= T{1} || scale == T{1})
+				return false;
+			if (scale > T{1})
+				return true;
+
+			// 单位指数样本 -log(u) 以最小正浮点数的负对数为上界。
+			// 幂在缩放前可能溢出时，合并尺度后再转换到目标精度。
+			using WorkT = StableDistributionWorkType<T>;
+			using Limits = std::numeric_limits<T>;
+			static const WorkT largest_unit =
+				(Limits::digits - Limits::min_exponent) * std::log(static_cast<WorkT>(Limits::radix));
+			static const WorkT shape_limit = std::log(largest_unit) / std::log(static_cast<WorkT>((Limits::max)()));
+			return shape <= shape_limit;
+		}
+
 		template <class T, class Engine>
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
-			std::exponential_distribution<WorkT> unit_exponential(WorkT{1});
-			const WorkT unit_sample = unit_exponential(engine);
+			const WorkT unit_sample = scale < T{1}
+				? static_cast<WorkT>(std::exponential_distribution<T>{}(engine))
+				: std::exponential_distribution<WorkT>{}(engine);
+			if (unit_sample == WorkT{0})
+				return T{0};
 			const WorkT log_sample = WeibullSampleLogValue(
 				unit_sample,
 				static_cast<WorkT>(shape),
@@ -4963,6 +4984,34 @@ namespace detail
 			(std::numeric_limits<T>::digits <= std::numeric_limits<std::uint64_t>::digits)>
 		{
 		};
+		template <class Engine, class T>
+		inline T SampleBinomial(Engine& engine, T trials, double probability)
+		{
+			const double rare = (std::min)(probability, 1.0 - probability);
+			if (trials == 0 || rare == 0.0 || rare > std::numeric_limits<double>::epsilon())
+			{
+				std::binomial_distribution<T> dist(trials, probability);
+				return dist(engine);
+			}
+
+			// 各试验的单位指数时钟在此期限内响起的概率为 rare。
+			// 剩余 n 个时钟的最短等待时间服从速率为 n 的指数分布。
+			double remaining = -std::log1p(-rare);
+			T events = 0;
+			while (events < trials)
+			{
+				constexpr int word_bits = std::numeric_limits<std::uint64_t>::digits;
+				const double unit = std::ldexp(static_cast<double>(Generate64Bits(engine)) + 0.5, -word_bits);
+				if (unit >= 1.0)
+					break;
+				const double wait = -std::log1p(-unit) / static_cast<double>(trials - events);
+				if (wait > remaining)
+					break;
+				remaining -= wait;
+				++events;
+			}
+			return probability == rare ? events : static_cast<T>(trials - events);
+		}
 	}
 
 	/// @brief 生成泊松分布随机数
@@ -5064,8 +5113,7 @@ namespace detail
 	{
 		if (t < 0 || !std::isfinite(p) || p < 0.0 || p > 1.0)
 			throw std::invalid_argument("RandBinomial: invalid t or p");
-		std::binomial_distribution<T> dist(t, p);
-		return dist(DefaultEngine());
+		return detail::SampleBinomial(DefaultEngine(), t, p);
 	}
 
 	/// @brief 生成二项分布随机数（指定引擎重载）
@@ -5081,8 +5129,7 @@ namespace detail
 	{
 		if (t < 0 || !std::isfinite(p) || p < 0.0 || p > 1.0)
 			throw std::invalid_argument("RandBinomial: invalid t or p");
-		std::binomial_distribution<T> dist(t, p);
-		return dist(engine);
+		return detail::SampleBinomial(engine, t, p);
 	}
 
 	/// @brief 生成对数正态分布随机数
@@ -5214,7 +5261,7 @@ namespace detail
 	{
 		if (!std::isfinite(a) || !std::isfinite(b) || a <= T{0} || b <= T{0})
 			throw std::invalid_argument("RandWeibull: invalid a or b");
-		if (a < T{1} && b > T{1})
+		if (detail::RequiresScaledWeibull(a, b))
 			return detail::SampleScaledWeibull(DefaultEngine(), a, b);
 		std::weibull_distribution<T> dist(a, b);
 		return dist(DefaultEngine());
@@ -5232,7 +5279,7 @@ namespace detail
 	{
 		if (!std::isfinite(a) || !std::isfinite(b) || a <= T{0} || b <= T{0})
 			throw std::invalid_argument("RandWeibull: invalid a or b");
-		if (a < T{1} && b > T{1})
+		if (detail::RequiresScaledWeibull(a, b))
 			return detail::SampleScaledWeibull(engine, a, b);
 		std::weibull_distribution<T> dist(a, b);
 		return dist(engine);

@@ -130,12 +130,33 @@
 			return std::log(unit_exponential) / shape + std::log(scale);
 		}
 
+		template <class T>
+		inline bool RequiresScaledWeibull(T shape, T scale)
+		{
+			if (shape >= T{1} || scale == T{1})
+				return false;
+			if (scale > T{1})
+				return true;
+
+			// 单位指数样本 -log(u) 以最小正浮点数的负对数为上界。
+			// 幂在缩放前可能溢出时，合并尺度后再转换到目标精度。
+			using WorkT = StableDistributionWorkType<T>;
+			using Limits = std::numeric_limits<T>;
+			static const WorkT largest_unit =
+				(Limits::digits - Limits::min_exponent) * std::log(static_cast<WorkT>(Limits::radix));
+			static const WorkT shape_limit = std::log(largest_unit) / std::log(static_cast<WorkT>((Limits::max)()));
+			return shape <= shape_limit;
+		}
+
 		template <class T, class Engine>
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
-			std::exponential_distribution<WorkT> unit_exponential(WorkT{1});
-			const WorkT unit_sample = unit_exponential(engine);
+			const WorkT unit_sample = scale < T{1}
+				? static_cast<WorkT>(std::exponential_distribution<T>{}(engine))
+				: std::exponential_distribution<WorkT>{}(engine);
+			if (unit_sample == WorkT{0})
+				return T{0};
 			const WorkT log_sample = WeibullSampleLogValue(
 				unit_sample,
 				static_cast<WorkT>(shape),

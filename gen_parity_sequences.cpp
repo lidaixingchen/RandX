@@ -274,6 +274,24 @@ namespace
 			for (int i = 0; i < 16; ++i)
 				std::printf("  %d\n", RandX::RandBinomial(eng, 20, 0.4));
 		}
+#ifndef RANDX_PARITY_HISTORICAL_API_SET
+		{
+			constexpr std::uint64_t trials = std::uint64_t{1} << 60;
+			constexpr double probability = 0x1p-60;
+			constexpr float shape = 0x1p-7f;
+			constexpr float scale = 0x1p-100f;
+			constexpr int count = 16;
+			Xoshiro256StarStar eng{ kSeed };
+			std::printf("[api] RandBinomial rare events and RandWeibull small scale\n");
+			for (int i = 0; i < count; ++i)
+			{
+				const auto events = RandX::RandBinomial(eng, trials, probability);
+				const auto sample = RandX::RandWeibull(eng, shape, scale);
+				std::printf("  %" PRIu64 " %a\n", events, static_cast<double>(sample));
+			}
+			std::printf("  next=%" PRIu64 "\n", eng());
+		}
+#endif
 		std::printf("[api] RandLogNormal(engine, 0.0, 0.5)\n");
 		{
 			Xoshiro256StarStar eng{ kSeed };

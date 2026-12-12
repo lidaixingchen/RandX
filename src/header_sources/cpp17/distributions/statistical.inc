@@ -19,6 +19,7 @@
 	namespace detail
 	{
 		// @randx-include ../../common/distributions/integer_distribution_traits.inc
+		// @randx-include ../../common/distributions/binomial_sampling.inc
 	}
 
 	/// @brief 生成泊松分布随机数

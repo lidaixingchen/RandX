@@ -221,6 +221,70 @@ TEST_SUITE("公共/基础/分布")
         CHECK_THROWS_AS((void)RandX::RandBeta(std::numeric_limits<double>::quiet_NaN(), 1.0), std::invalid_argument);
 
     }
+    TEST_CASE("RandBinomial 在大试验次数下保留稀有事件的概率与离散程度")
+    {
+        constexpr std::uint64_t unit_trials = std::uint64_t{1} << 60;
+        constexpr double probability = 0x1p-60;
+        constexpr int samples = RandXTest::TestConstants::kMonteCarloTrials10000;
+        constexpr double confidence_sigmas = 7.0;
+        constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        const auto saved = RandX::DefaultEngine();
+        for (const auto trials : {unit_trials / 2, unit_trials, unit_trials * 2})
+        {
+            CAPTURE(trials);
+            RandX::Xoshiro256StarStar engine{seed};
+            RandX::Reseed(seed);
+            const auto first = RandX::RandBinomial(engine, trials, probability);
+            CHECK(RandX::RandBinomial(trials, probability) == first);
+            CHECK(RandX::DefaultEngine() == engine);
+
+            const double mean = static_cast<double>(trials) * probability;
+            const double variance = mean * (1.0 - probability);
+            const double zero_mass = std::exp(static_cast<double>(trials) * std::log1p(-probability));
+            double sum = 0;
+            double centered_squares = 0;
+            int zeros = 0;
+            for (int i = 0; i < samples; ++i)
+            {
+                const auto value = RandX::RandBinomial(engine, trials, probability);
+                const double delta = static_cast<double>(value) - mean;
+                sum += static_cast<double>(value);
+                centered_squares += delta * delta;
+                zeros += value == 0;
+            }
+            // 二项分布的四阶中心矩给出以理论均值为中心的平方偏差的方差。
+            const double square_variance = variance *
+                (2.0 * variance + 1.0 - 6.0 * probability * (1.0 - probability));
+            CHECK(std::abs(sum / samples - mean) <= confidence_sigmas * std::sqrt(variance / samples));
+            CHECK(std::abs(centered_squares / samples - variance)
+                <= confidence_sigmas * std::sqrt(square_variance / samples));
+            CHECK(std::abs(static_cast<double>(zeros) / samples - zero_mass)
+                <= confidence_sigmas * std::sqrt(zero_mass * (1.0 - zero_mass) / samples));
+        }
+        RandX::DefaultEngine() = saved;
+    }
+    TEST_CASE("RandBinomial 互补概率保持同一稀有事件和后继状态")
+    {
+        constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        constexpr auto trials = std::uint64_t{1} << std::numeric_limits<double>::digits;
+        constexpr double rare = 1.0 / static_cast<double>(trials);
+        RandX::Xoshiro256StarStar successes{seed}, failures{seed};
+        for (int i = 0; i < RandXTest::TestConstants::kConvenienceTrials100; ++i)
+        {
+            const auto count = RandX::RandBinomial(successes, trials, rare);
+            CHECK(RandX::RandBinomial(failures, trials, 1.0 - rare) == trials - count);
+            CHECK(successes == failures);
+        }
+        constexpr int small_trials = 20;
+        CHECK(RandX::RandBinomial(successes, small_trials, 0.0) == 0);
+        CHECK(RandX::RandBinomial(successes, small_trials, 1.0) == small_trials);
+        CHECK(RandX::RandBinomial(successes, 0, rare) == 0);
+        const auto initial = successes;
+        CHECK_THROWS_AS((void)RandX::RandBinomial(successes, -1, rare), std::invalid_argument);
+        CHECK_THROWS_AS((void)RandX::RandBinomial(successes, trials,
+            std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+        CHECK(successes == initial);
+    }
     TEST_CASE("RandBinomial 范围与均值")
     {
         RandX::Reseed(RandXTest::TestConstants::kDefaultEngineTestSeed);

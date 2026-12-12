@@ -17,6 +17,24 @@ namespace RandXTest
 {
     namespace ScaledDistributionFixtures
     {
+        class UpperTailEngine
+        {
+        public:
+            using result_type = std::uint32_t;
+            static constexpr result_type min() noexcept { return 0; }
+            static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
+            result_type operator()() noexcept
+            {
+                ++calls;
+                return UpperTailWord;
+            }
+            std::size_t calls{0};
+
+        private:
+            // 均匀样本 15/16。
+            static constexpr result_type UpperTailWord = 0xf0000000u;
+        };
+
         class ScriptedThenXoshiroEngine
         {
         public:
@@ -84,6 +102,39 @@ namespace RandXTest
 
 TEST_SUITE("公共/基础/缩放分布")
 {
+    TEST_CASE("RandWeibull 将小尺度尾部缩放到最终浮点范围")
+    {
+        using RandXTest::ScaledDistributionFixtures::UpperTailEngine;
+        constexpr float shape = 0x1p-7f;
+        constexpr float small_scale = 0x1p-100f;
+        constexpr float overflow_scale = 0.5f;
+        // 高精度参考为 (ln 16)^128 × 2^(-100)。
+        constexpr double reference = 3.85778781803293558437973418e26;
+        constexpr double relative_tolerance = 32 * std::numeric_limits<float>::epsilon();
+        UpperTailEngine finite;
+        const float sampled = RandX::RandWeibull(finite, shape, small_scale);
+        CHECK(std::isfinite(sampled));
+        CHECK(std::abs(sampled / reference - 1.0) < relative_tolerance);
+        CHECK(finite.calls == 1);
+        UpperTailEngine overflow;
+        CHECK(RandX::RandWeibull(overflow, shape, overflow_scale)
+            == (std::numeric_limits<float>::infinity)());
+        CHECK(overflow.calls == 1);
+        constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        const auto saved = RandX::DefaultEngine();
+        RandX::Xoshiro256StarStar engine{seed};
+        RandX::Reseed(seed);
+        CHECK(RandX::RandWeibull(shape, small_scale) == RandX::RandWeibull(engine, shape, small_scale));
+        CHECK(RandX::DefaultEngine() == engine);
+        RandX::DefaultEngine() = saved;
+
+        constexpr float regular_shape = 0.5f;
+        auto direct = engine;
+        const auto expected = std::weibull_distribution<float>(regular_shape, small_scale)(direct);
+        CHECK(RandX::RandWeibull(engine, regular_shape, small_scale) == expected);
+        CHECK(engine == direct);
+    }
+
     TEST_CASE("缩放分布保留单位样本下溢后的有限尾部")
     {
         constexpr std::uint64_t Half = 0x8000000000000000ULL;
