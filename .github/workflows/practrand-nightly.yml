@@ -204,3 +204,8 @@ jobs:
       - name: Fail workflow when summary is not a complete pass
         if: always() && steps.summary.outcome != 'success'
         run: exit 1
+
+      - name: 说明统计验证重跑范围
+        if: failure() && !cancelled()
+        run: |
+          echo '如需重跑统计验证，请选择“重新运行所有作业”（Re-run all jobs）。冻结计划和每个引擎的结果按同一次运行尝试配对。' >> "$GITHUB_STEP_SUMMARY"

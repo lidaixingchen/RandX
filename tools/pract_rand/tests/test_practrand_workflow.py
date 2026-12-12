@@ -36,6 +36,10 @@ class TestPractRandWorkflow(unittest.TestCase):
         self.assertIn("practrand-summary-${{ github.run_id }}-${{ github.run_attempt }}", self.workflow)
         self.assertIn('reports/${{ matrix.engine }}.json', self.workflow)
 
+    def test_summary_failure_explains_how_to_rerun_the_plan_and_matrix(self) -> None:
+        summary: str = self.workflow.split("  summarize:\n", maxsplit=1)[1]
+        self.assertRegex(summary, r"(?s)run: exit 1.*if: failure\(\).*重新运行所有作业.*GITHUB_STEP_SUMMARY")
+
     def test_workflow_runs_frozen_item_and_structured_summary(self) -> None:
         self.assertIn("Download matrix frozen plan", self.workflow)
         self.assertIn('Path("artifacts/plan/practrand-plan.json").read_text', self.workflow)

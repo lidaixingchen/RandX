@@ -429,6 +429,12 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("name: public-api-observations", command)
         self.assertIn("build/triangular/public-api/*.json", command)
 
+    def test_gate_failure_explains_how_to_rerun_the_plan_and_measurements(self) -> None:
+        workflow_path: Path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "benchmark.yml"
+        workflow: str = workflow_path.read_text(encoding="utf-8")
+        gate: str = workflow.split("  benchmark:\n", maxsplit=1)[1].split("  notify_regression:\n", maxsplit=1)[0]
+        self.assertRegex(gate, r"(?s)Return benchmark gate result.*if: failure\(\).*重新运行所有作业.*GITHUB_STEP_SUMMARY")
+
     def test_final_job_directly_needs_all_four_measure_jobs(self) -> None:
         workflow_path: Path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "benchmark.yml"
         workflow: str = workflow_path.read_text(encoding="utf-8")

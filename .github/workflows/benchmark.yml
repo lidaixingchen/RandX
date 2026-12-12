@@ -720,6 +720,10 @@ jobs:
           --report benchmark-gate.json
           --report-ready "$BENCHMARK_REPORT_READY"
           --exit-code "$BENCHMARK_EXIT_CODE"
+      - name: 说明性能验证重跑范围
+        if: failure() && !cancelled()
+        run: |
+          echo '如需重跑性能验证，请选择“重新运行所有作业”（Re-run all jobs）。计划和各组测量数据按同一次运行尝试配对。' >> "$GITHUB_STEP_SUMMARY"
 
   notify_regression:
     name: Notify benchmark regression

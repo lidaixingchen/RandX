@@ -259,7 +259,7 @@ target_link_libraries(myapp PRIVATE RandX::Cpp23)
 
 ## 开发与测试
 
-维护流程与可执行命令见[开发与验证](docs/开发与验证.md)，覆盖共同源码生成、两标准测试、固定重排、契约注册核对、熵源故障、覆盖率、性能门禁与消费者构建。统计质量测试按需手动触发 [PractRand 工作流](.github/workflows/practrand-nightly.yml)。
+维护流程与可执行命令见[开发与验证](docs/开发与验证.md)，覆盖共同源码生成、两标准测试、固定重排、契约注册核对、熵源故障、覆盖率、性能门禁与消费者构建。统计质量测试可在本地执行，或由维护者启用 [PractRand 工作流](.github/workflows/practrand-nightly.yml) 后按需手动触发。
 
 生产头文件从 `src/header_sources/` 生成，仓库提交包含可独立使用的两份产物。维护工具使用 Python；消费者无需生成器。功能规划与完成状态见[路线图](docs/ROADMAP.md)。
 
