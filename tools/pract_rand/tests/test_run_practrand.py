@@ -910,20 +910,29 @@ class TestCheckpointEvidenceLifecycle(unittest.TestCase):
         self.assertEqual(result.run_suspicious_count, 1)
 
     def test_timeout_keeps_partial_checkpoints_and_tail_markers(self):
-        result = test_engine(
-            generator=[sys.executable, str(MOCK_RUNNER)],
-            practrand=[sys.executable, str(MOCK_RUNNER)],
-            engine="sfc64",
-            length="2MB",
-            checkpoint_min_bytes=1024 * 1024,
-            timeout_seconds=0.25,
-            generator_env=dict(os.environ, MOCK_MODE="generator_infinite"),
-            tester_env=dict(os.environ, MOCK_MODE="checkpoint_sequence", MOCK_CHECKPOINT_MODE="tail_suspicious"),
-        )
+        startup_timeout_seconds = 5
+        expected_markers = 2
+        with patch.object(run_practrand, "time", wraps=run_practrand.time) as clock:
+            def expire_after_tail(update: TestResult) -> None:
+                # 进程启动和输出仍按真实时钟运行，读到未完成检查点的标记后推进到截止时间。
+                if update.phase == "running" and update.run_suspicious_count == expected_markers:
+                    clock.monotonic.return_value = clock.monotonic() + update.timeout_seconds
+
+            result = test_engine(
+                generator=[sys.executable, str(MOCK_RUNNER)],
+                practrand=[sys.executable, str(MOCK_RUNNER)],
+                engine="sfc64",
+                length="2MB",
+                checkpoint_min_bytes=1024 * 1024,
+                timeout_seconds=startup_timeout_seconds,
+                generator_env=dict(os.environ, MOCK_MODE="generator_infinite"),
+                tester_env=dict(os.environ, MOCK_MODE="checkpoint_sequence", MOCK_CHECKPOINT_MODE="tail_suspicious"),
+                on_update=expire_after_tail,
+            )
         self.assertEqual(result.status, "inconclusive")
         self.assertEqual(result.execution_status, "timeout")
         self.assertEqual(result.reported_tested_bytes, 1024 * 1024)
-        self.assertEqual(result.run_suspicious_count, 2)
+        self.assertEqual(result.run_suspicious_count, expected_markers)
         self.assertFalse(result.checkpoints[-1]["completed"])
 
     def test_same_named_suspicious_items_survive_run_reparsing(self):
