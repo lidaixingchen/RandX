@@ -5987,7 +5987,7 @@ namespace detail
 		{
 		}
 
-		if (i == state.size() && EngineStateTraits<Engine>::IsValid(state))
+		if (i == state.size() && EngineStateTraits<std::remove_cv_t<Engine>>::IsValid(state))
 		{
 			engine.deserialize(state);
 		}

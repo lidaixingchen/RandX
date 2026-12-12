@@ -26,7 +26,14 @@ namespace RandXTest::StateSnapshot
 		std::uint64_t operator()() noexcept { return state.front()++; }
 	};
 
-	struct BoundedCounterEngine : CounterEngine {};
+	struct BoundedCounterEngine
+	{
+		using state_type = CounterEngine::state_type;
+		mutable state_type state{};
+
+		state_type serialize() const noexcept { return state; }
+		void deserialize(const state_type& value) const noexcept { state = value; }
+	};
 	struct DerivedSplitMix64 : RandX::SplitMix64 {};
 }
 
@@ -145,20 +152,26 @@ TEST_SUITE("公共/基础/状态快照")
 		using RandXTest::StateSnapshot::BoundedCounterEngine;
 		constexpr BoundedCounterEngine::state_type Initial{ 17, 13 };
 		constexpr BoundedCounterEngine::state_type Valid{ 13, 7 };
-		BoundedCounterEngine engine{ { Initial } };
-
-		for (const auto* invalidText : { "0 0", "13 17" })
+		const auto checkStream = [&](auto& engine)
 		{
-			std::istringstream stream(invalidText);
-			RandX::operator>>(stream, engine);
-			CHECK(stream.fail());
-			CHECK(engine.serialize() == Initial);
-		}
+			for (const auto* invalidText : { "0 0", "13 17" })
+			{
+				std::istringstream stream(invalidText);
+				RandX::operator>>(stream, engine);
+				CHECK(stream.fail());
+				CHECK(engine.serialize() == Initial);
+			}
 
-		std::istringstream stream("13 7");
-		RandX::operator>>(stream, engine);
-		CHECK_FALSE(stream.fail());
-		CHECK(engine.serialize() == Valid);
+			std::istringstream stream("13 7");
+			RandX::operator>>(stream, engine);
+			CHECK_FALSE(stream.fail());
+			CHECK(engine.serialize() == Valid);
+		};
+
+		BoundedCounterEngine engine{ Initial };
+		const BoundedCounterEngine constant{ Initial };
+		checkStream(engine);
+		checkStream(constant);
 	}
 
 	TEST_CASE("七种内置引擎的快照文本和恢复序列固定")
@@ -221,6 +234,13 @@ TEST_SUITE("公共/基础/状态快照")
 		CheckRejectedSnapshot(wide, RandX::SaveState(small));
 		RandX::RomuDuoJr sameLayout;
 		CheckRejectedSnapshot(wide, RandX::SaveState(sameLayout));
+
+		RandX::Xoshiro256StarStar large;
+		RandX::Xoshiro128StarStar compact;
+		CheckRejectedSnapshot(large, "RandX 1 Xoshiro256StarStar 1 0 0 0 0");
+		CheckRejectedSnapshot(compact, "RandX 1 Xoshiro128StarStar 1 0 0 0 0");
+		CheckRejectedSnapshot(wide, "RandX 1 Xoroshiro128StarStar 1 0 0");
+		CheckRejectedSnapshot(sameLayout, "RandX 1 RomuDuoJr 1 0 0");
 	}
 
 	TEST_CASE("快照使用十进制和 ASCII 空白")
