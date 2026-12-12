@@ -13,8 +13,8 @@
 	{
 		if (count == 0) return {};
 		using Weight = detail::WeightRangeValue<WeightContainer>;
-		const auto first = detail::range_access::Begin(weights);
-		const auto last = detail::range_access::End(weights);
+		const auto first = detail::WeightAccess<WeightContainer>::Begin(weights);
+		const auto last = detail::WeightAccess<WeightContainer>::End(weights);
 		return detail::WeightedSampleIndices<Weight>(
 			first, last, count, []() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}
@@ -29,8 +29,8 @@
 	{
 		if (count == 0) return {};
 		using Weight = detail::WeightRangeValue<WeightContainer>;
-		const auto first = detail::range_access::Begin(weights);
-		const auto last = detail::range_access::End(weights);
+		const auto first = detail::WeightAccess<WeightContainer>::Begin(weights);
+		const auto last = detail::WeightAccess<WeightContainer>::End(weights);
 		return detail::WeightedSampleIndices<Weight>(
 			first, last, count, [&engine]() -> Engine& { return engine; });
 	}

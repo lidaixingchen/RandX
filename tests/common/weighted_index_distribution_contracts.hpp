@@ -56,6 +56,33 @@ struct AdlWeights
     }
 };
 
+struct MemberAndAdlWeights
+{
+    using size_type = std::size_t;
+    using value_type = int;
+    std::array<int, 2> members{0, 1};
+    std::array<int, 2> external{1, 0};
+
+    bool empty() const { return members.empty(); }
+    auto begin() const { return members.begin(); }
+    auto end() const { return members.end(); }
+
+    friend auto begin(const MemberAndAdlWeights& weights) { return weights.external.begin(); }
+    friend auto end(const MemberAndAdlWeights& weights) { return weights.external.end(); }
+};
+
+struct AdlRangeWithOtherMembers : AdlWeights
+{
+    void begin() const {}
+    void end() const {}
+
+    friend const int* begin(const AdlRangeWithOtherMembers& weights) { return weights.values.data(); }
+    friend const int* end(const AdlRangeWithOtherMembers& weights)
+    {
+        return weights.values.data() + weights.values.size();
+    }
+};
+
 struct LegacyWeights
 {
     using size_type = std::size_t;
@@ -138,6 +165,23 @@ TEST_SUITE("公共/基础/分布")
         Distribution distribution(weights);
         CheckSequence(distribution, DenseWeights);
         CheckSequence(distribution, weights);
+        const AdlRangeWithOtherMembers external{weights};
+        Distribution fromExternal(external);
+        CheckSequence(fromExternal, DenseWeights);
+        CheckSequence(fromExternal, external);
+    }
+
+    TEST_CASE("权重接口优先使用可读的常量成员范围")
+    {
+        const MemberAndAdlWeights weights;
+        constexpr std::size_t memberIndex = 1;
+        Engine engine{Seed};
+        Distribution distribution(weights);
+        CHECK(distribution(engine) == memberIndex);
+        CHECK(RandX::RandWeighted(engine, weights) == memberIndex);
+        const auto selected = RandX::RandWeightedSampleIndices(engine, weights, 1);
+        REQUIRE(selected.size() == 1);
+        CHECK(selected.front() == memberIndex);
     }
 
     TEST_CASE("RandWeighted 支持自定义迭代器和独立哨兵")

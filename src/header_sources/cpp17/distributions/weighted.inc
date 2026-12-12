@@ -2,11 +2,37 @@
 	{
 		// @randx-include ../../common/distributions/weight_value.inc
 
+		template <class C, class = void>
+		struct WeightAccess
+		{
+			template <class Range>
+			static auto Begin(const Range& weights) -> decltype(range_access::Begin(weights))
+			{
+				return range_access::Begin(weights);
+			}
+
+			template <class Range>
+			static auto End(const Range& weights) -> decltype(range_access::End(weights))
+			{
+				return range_access::End(weights);
+			}
+		};
+
+		// 常量成员和自由函数都可用时，与范围 for 和 C++23 范围访问保持相同顺序。
 		template <class C>
-		using WeightIterator = decltype(range_access::Begin(std::declval<const C&>()));
+		struct WeightAccess<C, std::void_t<
+			decltype(*std::declval<const C&>().begin()),
+			decltype(std::declval<const C&>().begin() != std::declval<const C&>().end() ? true : false)>>
+		{
+			static auto Begin(const C& weights) { return weights.begin(); }
+			static auto End(const C& weights) { return weights.end(); }
+		};
 
 		template <class C>
-		using WeightSentinel = decltype(range_access::End(std::declval<const C&>()));
+		using WeightIterator = decltype(WeightAccess<C>::Begin(std::declval<const C&>()));
+
+		template <class C>
+		using WeightSentinel = decltype(WeightAccess<C>::End(std::declval<const C&>()));
 
 		template <class C>
 		using WeightRangeValue = typename std::iterator_traits<WeightIterator<C>>::value_type;
@@ -33,8 +59,8 @@
 		template <class C, class Visit>
 		inline void VisitWeightRange(const C& weights, Visit&& visit)
 		{
-			auto it = range_access::Begin(weights);
-			const WeightSentinel<C> last = range_access::End(weights);
+			auto it = WeightAccess<C>::Begin(weights);
+			const WeightSentinel<C> last = WeightAccess<C>::End(weights);
 			for (; it != last; ++it)
 				visit(*it);
 		}
