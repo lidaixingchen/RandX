@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,32 @@
 #else
 #include <RandX.hpp>
 #endif
+
+namespace
+{
+    bool CheckSamplingReplay(std::uint64_t seed)
+    {
+        constexpr std::array Weights{1, 0, 3, 2};
+        constexpr std::size_t SampleSize = 2;
+        RandX::StreamSequence<RandX::Xoshiro256StarStar> streams{seed};
+        auto source = streams.next();
+        RandX::WeightedIndexDistribution distribution{Weights};
+        const auto selected = distribution(source);
+        if (selected >= Weights.size() || Weights[selected] == 0)
+            return false;
+
+        const auto checkpoint = RandX::SaveState(source);
+        const auto weighted = RandX::RandWeightedSampleIndices(source, Weights, SampleSize);
+        const auto uniform = RandX::portable::RandSampleIndices(source, Weights.size(), SampleSize);
+
+        auto replay = streams.next();
+        RandX::RestoreState(replay, checkpoint);
+        return weighted.size() == SampleSize && uniform.size() == SampleSize
+            && RandX::RandWeightedSampleIndices(replay, Weights, SampleSize) == weighted
+            && RandX::portable::RandSampleIndices(replay, Weights.size(), SampleSize) == uniform
+            && replay.serialize() == source.serialize();
+    }
+}
 
 int main()
 {
@@ -33,6 +60,9 @@ int main()
         return 1;
     if (custom_string.size() != CustomStringLength || uuid.size() != UuidLength)
         return 2;
+
+    if (!CheckSamplingReplay(OrdinarySeed))
+        return 3;
 
     static_cast<void>(secure_sample);
     static_cast<void>(secure_seed);
