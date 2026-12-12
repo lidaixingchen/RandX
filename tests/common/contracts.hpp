@@ -2,6 +2,7 @@
 #define RANDX_TESTS_COMMON_CONTRACTS_HPP
 
 #include "engine_contracts.hpp"
+#include "stream_sequence_contracts.hpp"
 #include "serialization_contracts.hpp"
 #include "state_snapshot_contracts.hpp"
 #include "sampling_contracts.hpp"

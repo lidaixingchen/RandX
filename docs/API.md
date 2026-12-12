@@ -640,6 +640,10 @@ MakeStreamEngine(std::uint64_t streamId, std::uint64_t seed = DefaultSeed);
 
 自定义流引擎须具有返回 `void` 的 `jump()`，并支持以 `std::uint64_t` 种子直接列表构造；C++17 与 C++23 在模板约束中检查这两个条件。具有 `longJump()` 时沿用高、低位循环和调用顺序；只有 `jump()` 时执行完整 ID 次短跳跃。自定义跳跃的异常向调用方传播，其距离、周期和复杂度由该引擎契约规定。
 
+### StreamSequence
+
+`RandX::StreamSequence<Engine> streams(seed, firstId)` 按递增编号依次交付独立引擎。两个参数的默认值分别为 `DefaultSeed` 和零。与 `MakeStreamEngine` 的三种内置流引擎共用相同的编号映射和调用预算。交付最大编号后，`streams.exhausted()` 为真，再次调用 `streams.next()` 抛出 `std::overflow_error`。详见[连续随机流](连续随机流.md)。
+
 ### Reseed / ReseedRandom
 
 ```cpp

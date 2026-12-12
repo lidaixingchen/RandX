@@ -20,3 +20,8 @@
 	{
 		return detail::MakeStreamEngineWithId<Engine>(streamId, seed);
 	}
+
+	/// @brief 从指定编号起依次返回独立的内置引擎流。
+	template <class Engine>
+		requires detail::StreamJumpPowerTable<Engine>::enabled
+	// @randx-include ../../common/engines/stream_sequence.inc
