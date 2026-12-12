@@ -505,6 +505,21 @@ TEST_SUITE("专属/C++23/编译期")
 
 TEST_SUITE("专属/C++23/范围")
 {
+    TEST_CASE("权重分布与索引抽样支持按值转换的前向视图")
+    {
+        constexpr std::array weights{0, 3, 0, 5};
+        const auto view = weights | std::views::transform([](int value) { return static_cast<double>(value); });
+        static_assert(std::ranges::forward_range<const decltype(view)>);
+        RandX::WeightedIndexDistribution distribution(view);
+        RandX::Xoshiro256StarStar actual{RandXTest::TestConstants::kDefaultEngineTestSeed};
+        auto reference = actual;
+        CHECK(distribution(actual) == RandX::RandWeighted(reference, weights));
+        constexpr std::size_t request = 1;
+        CHECK(RandX::RandWeightedSampleIndices(actual, view, request)
+            == RandX::RandWeightedSampleIndices(reference, weights, request));
+        CHECK(actual.serialize() == reference.serialize());
+    }
+
     using namespace RandXTest::Cpp23Fixtures;
     TEST_CASE("RandElement 范围路径按实际访问分支约束复制能力")
     {

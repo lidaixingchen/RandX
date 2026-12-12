@@ -1,18 +1,6 @@
-		template <class C, class = void>
-		struct IsWeightContainer : std::false_type {};
-
-		template <class C>
-		struct IsWeightContainer<C, std::void_t<
-			typename C::value_type,
-			decltype(std::declval<const C&>().empty()),
-			decltype(std::begin(std::declval<const C&>())),
-			decltype(std::end(std::declval<const C&>())),
-			typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>>
-			: std::bool_constant<
-				std::is_arithmetic_v<typename C::value_type> &&
-				!std::is_same_v<std::remove_cv_t<typename C::value_type>, bool> &&
-				std::is_base_of_v<std::forward_iterator_tag,
-					typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>> {};
+		template <class T>
+		inline constexpr bool IsWeightValue =
+			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
 
 		template <class Index>
 		struct PreparedWeights
@@ -21,19 +9,19 @@
 			std::vector<double> normalized_weights;
 		};
 
-		template <class WeightContainer, class Index = typename WeightContainer::size_type>
+		template <class WeightContainer, class Index = typename WeightContainer::size_type,
+			class RawWeightType = typename WeightContainer::value_type>
 		[[nodiscard]]
 		inline PreparedWeights<Index> PrepareWeights(const WeightContainer& weights)
 		{
-			if (weights.empty())
+			if (std::empty(weights))
 			{
 				throw std::invalid_argument("RandWeighted: weights container cannot be empty");
 			}
 
-			using RawWeightType = typename WeightContainer::value_type;
 			using WeightType = std::remove_cv_t<RawWeightType>;
 
-			static_assert(std::is_arithmetic_v<WeightType> && !std::is_same_v<WeightType, bool>,
+			static_assert(IsWeightValue<WeightType>,
 				"RandWeighted: weight element type must be a non-bool arithmetic type");
 
 			using WorkType = std::conditional_t<
@@ -42,7 +30,7 @@
 				long double, double>;
 
 			WorkType maxWeight = 0;
-			for (const auto& w : weights)
+			for (const WeightType w : weights)
 			{
 				if constexpr (std::is_floating_point_v<WeightType>)
 				{
@@ -74,7 +62,7 @@
 			PreparedWeights<Index> result;
 			Index currentIndex = 0;
 
-			for (const auto& w : weights)
+			for (const WeightType w : weights)
 			{
 				if (w > 0)
 				{

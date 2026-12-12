@@ -16,9 +16,12 @@
 		/// @brief 校验并保存权重对应的分布和原下标映射
 		/// @throws std::invalid_argument 权重为空、含负值或非有限值、或没有正权重
 		/// @throws std::range_error 正权重归一化后下溢至零
-		template <class WeightContainer, std::enable_if_t<detail::IsWeightContainer<WeightContainer>::value, int> = 0>
+		template <class WeightContainer,
+			std::enable_if_t<detail::is_weight_range_v<WeightContainer>, int> = 0,
+			class = decltype(std::empty(std::declval<const WeightContainer&>()) ? true : false)>
 		explicit WeightedIndexDistribution(const WeightContainer& weights)
-			: state_(std::make_unique<State>(detail::PrepareWeights<WeightContainer, std::size_t>(weights)))
+			: state_(std::make_unique<State>(detail::PrepareWeights<
+				WeightContainer, std::size_t, detail::WeightRangeValue<WeightContainer>>(weights)))
 		{}
 
 		WeightedIndexDistribution(const WeightedIndexDistribution& other)

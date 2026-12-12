@@ -1,6 +1,34 @@
 	namespace detail
 	{
 		// @randx-include ../../common/distributions/prepared_weights.inc
+
+		template <class C>
+		using WeightIterator = decltype(range_access::Begin(std::declval<const C&>()));
+
+		template <class C>
+		using WeightSentinel = decltype(range_access::End(std::declval<const C&>()));
+
+		template <class C>
+		using WeightRangeValue = typename std::iterator_traits<WeightIterator<C>>::value_type;
+
+		template <class C, class = void>
+		struct IsWeightRange : std::false_type {};
+
+		template <class C>
+		struct IsWeightRange<C, std::void_t<
+			WeightRangeValue<C>,
+			typename std::iterator_traits<WeightIterator<C>>::iterator_category,
+			decltype(*std::declval<WeightIterator<C>&>()),
+			decltype(++std::declval<WeightIterator<C>&>()),
+			decltype(std::declval<WeightIterator<C>&>() != std::declval<const WeightSentinel<C>&>() ? true : false)>>
+			: std::bool_constant<
+				IsWeightValue<WeightRangeValue<C>> &&
+				std::is_base_of_v<std::forward_iterator_tag,
+					typename std::iterator_traits<WeightIterator<C>>::iterator_category> &&
+				std::is_convertible_v<decltype(*std::declval<WeightIterator<C>&>()), WeightRangeValue<C>>> {};
+
+		template <class C>
+		inline constexpr bool is_weight_range_v = IsWeightRange<C>::value;
 	}
 
 	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标

@@ -1,7 +1,3 @@
-		template <class T>
-		inline constexpr bool IsWeightedSampleWeight =
-			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
-
 		template <class Engine>
 		inline double WeightedSampleOpenUnit(Engine& engine)
 		{

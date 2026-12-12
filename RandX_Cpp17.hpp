@@ -3675,21 +3675,9 @@ namespace detail
 
 	namespace detail
 	{
-		template <class C, class = void>
-		struct IsWeightContainer : std::false_type {};
-
-		template <class C>
-		struct IsWeightContainer<C, std::void_t<
-			typename C::value_type,
-			decltype(std::declval<const C&>().empty()),
-			decltype(std::begin(std::declval<const C&>())),
-			decltype(std::end(std::declval<const C&>())),
-			typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>>
-			: std::bool_constant<
-				std::is_arithmetic_v<typename C::value_type> &&
-				!std::is_same_v<std::remove_cv_t<typename C::value_type>, bool> &&
-				std::is_base_of_v<std::forward_iterator_tag,
-					typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>> {};
+		template <class T>
+		inline constexpr bool IsWeightValue =
+			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
 
 		template <class Index>
 		struct PreparedWeights
@@ -3698,19 +3686,19 @@ namespace detail
 			std::vector<double> normalized_weights;
 		};
 
-		template <class WeightContainer, class Index = typename WeightContainer::size_type>
+		template <class WeightContainer, class Index = typename WeightContainer::size_type,
+			class RawWeightType = typename WeightContainer::value_type>
 		[[nodiscard]]
 		inline PreparedWeights<Index> PrepareWeights(const WeightContainer& weights)
 		{
-			if (weights.empty())
+			if (std::empty(weights))
 			{
 				throw std::invalid_argument("RandWeighted: weights container cannot be empty");
 			}
 
-			using RawWeightType = typename WeightContainer::value_type;
 			using WeightType = std::remove_cv_t<RawWeightType>;
 
-			static_assert(std::is_arithmetic_v<WeightType> && !std::is_same_v<WeightType, bool>,
+			static_assert(IsWeightValue<WeightType>,
 				"RandWeighted: weight element type must be a non-bool arithmetic type");
 
 			using WorkType = std::conditional_t<
@@ -3719,7 +3707,7 @@ namespace detail
 				long double, double>;
 
 			WorkType maxWeight = 0;
-			for (const auto& w : weights)
+			for (const WeightType w : weights)
 			{
 				if constexpr (std::is_floating_point_v<WeightType>)
 				{
@@ -3751,7 +3739,7 @@ namespace detail
 			PreparedWeights<Index> result;
 			Index currentIndex = 0;
 
-			for (const auto& w : weights)
+			for (const WeightType w : weights)
 			{
 				if (w > 0)
 				{
@@ -3769,6 +3757,34 @@ namespace detail
 
 			return result;
 		}
+
+		template <class C>
+		using WeightIterator = decltype(range_access::Begin(std::declval<const C&>()));
+
+		template <class C>
+		using WeightSentinel = decltype(range_access::End(std::declval<const C&>()));
+
+		template <class C>
+		using WeightRangeValue = typename std::iterator_traits<WeightIterator<C>>::value_type;
+
+		template <class C, class = void>
+		struct IsWeightRange : std::false_type {};
+
+		template <class C>
+		struct IsWeightRange<C, std::void_t<
+			WeightRangeValue<C>,
+			typename std::iterator_traits<WeightIterator<C>>::iterator_category,
+			decltype(*std::declval<WeightIterator<C>&>()),
+			decltype(++std::declval<WeightIterator<C>&>()),
+			decltype(std::declval<WeightIterator<C>&>() != std::declval<const WeightSentinel<C>&>() ? true : false)>>
+			: std::bool_constant<
+				IsWeightValue<WeightRangeValue<C>> &&
+				std::is_base_of_v<std::forward_iterator_tag,
+					typename std::iterator_traits<WeightIterator<C>>::iterator_category> &&
+				std::is_convertible_v<decltype(*std::declval<WeightIterator<C>&>()), WeightRangeValue<C>>> {};
+
+		template <class C>
+		inline constexpr bool is_weight_range_v = IsWeightRange<C>::value;
 	}
 
 	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标
@@ -3792,9 +3808,12 @@ namespace detail
 		/// @brief 校验并保存权重对应的分布和原下标映射
 		/// @throws std::invalid_argument 权重为空、含负值或非有限值、或没有正权重
 		/// @throws std::range_error 正权重归一化后下溢至零
-		template <class WeightContainer, std::enable_if_t<detail::IsWeightContainer<WeightContainer>::value, int> = 0>
+		template <class WeightContainer,
+			std::enable_if_t<detail::is_weight_range_v<WeightContainer>, int> = 0,
+			class = decltype(std::empty(std::declval<const WeightContainer&>()) ? true : false)>
 		explicit WeightedIndexDistribution(const WeightContainer& weights)
-			: state_(std::make_unique<State>(detail::PrepareWeights<WeightContainer, std::size_t>(weights)))
+			: state_(std::make_unique<State>(detail::PrepareWeights<
+				WeightContainer, std::size_t, detail::WeightRangeValue<WeightContainer>>(weights)))
 		{}
 
 		WeightedIndexDistribution(const WeightedIndexDistribution& other)
@@ -4678,10 +4697,6 @@ namespace detail
 
 	namespace detail
 	{
-		template <class T>
-		inline constexpr bool IsWeightedSampleWeight =
-			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
-
 		template <class Engine>
 		inline double WeightedSampleOpenUnit(Engine& engine)
 		{
@@ -4779,42 +4794,20 @@ namespace detail
 			std::sort(indices.begin(), indices.end());
 			return indices;
 		}
-
-		template <class C>
-		using WeightedSampleIterator = decltype(std::begin(std::declval<const C&>()));
-
-		template <class C>
-		using WeightedSampleWeight = typename std::iterator_traits<WeightedSampleIterator<C>>::value_type;
-
-		template <class C, class = void>
-		struct IsWeightedSampleContainer : std::false_type {};
-
-		template <class C>
-		struct IsWeightedSampleContainer<C, std::void_t<
-			WeightedSampleWeight<C>,
-			typename std::iterator_traits<WeightedSampleIterator<C>>::iterator_category,
-			decltype(std::end(std::declval<const C&>())),
-			decltype(*std::declval<WeightedSampleIterator<C>&>())>>
-			: std::bool_constant<
-				IsWeightedSampleWeight<WeightedSampleWeight<C>>
-				&& std::is_base_of_v<std::forward_iterator_tag,
-					typename std::iterator_traits<WeightedSampleIterator<C>>::iterator_category>
-				&& std::is_same_v<WeightedSampleIterator<C>, decltype(std::end(std::declval<const C&>()))>
-				&& std::is_convertible_v<decltype(*std::declval<WeightedSampleIterator<C>&>()), WeightedSampleWeight<C>>> {};
 	}
 
 	/// @brief 带权无放回抽样，返回按升序排列的原始位置索引
 	/// @param weights 可多遍前向遍历的有限非负权重
 	/// @param count 抽取数量，不能超过正权重位置数
 	template <class WeightContainer,
-		std::enable_if_t<detail::IsWeightedSampleContainer<WeightContainer>::value>* = nullptr>
+		std::enable_if_t<detail::is_weight_range_v<WeightContainer>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<std::size_t> RandWeightedSampleIndices(const WeightContainer& weights, std::size_t count)
 	{
 		if (count == 0) return {};
-		using Weight = detail::WeightedSampleWeight<WeightContainer>;
-		const auto first = std::begin(weights);
-		const auto last = std::end(weights);
+		using Weight = detail::WeightRangeValue<WeightContainer>;
+		const auto first = detail::range_access::Begin(weights);
+		const auto last = detail::range_access::End(weights);
 		return detail::WeightedSampleIndices<Weight>(
 			first, last, count, []() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}
@@ -4822,15 +4815,15 @@ namespace detail
 	/// @brief 使用指定引擎进行带权无放回索引抽样
 	template <class Engine, class WeightContainer,
 		std::enable_if_t<detail::is_random_engine_v<Engine>
-			&& detail::IsWeightedSampleContainer<WeightContainer>::value>* = nullptr>
+			&& detail::is_weight_range_v<WeightContainer>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<std::size_t> RandWeightedSampleIndices(
 		Engine& engine, const WeightContainer& weights, std::size_t count)
 	{
 		if (count == 0) return {};
-		using Weight = detail::WeightedSampleWeight<WeightContainer>;
-		const auto first = std::begin(weights);
-		const auto last = std::end(weights);
+		using Weight = detail::WeightRangeValue<WeightContainer>;
+		const auto first = detail::range_access::Begin(weights);
+		const auto last = detail::range_access::End(weights);
 		return detail::WeightedSampleIndices<Weight>(
 			first, last, count, [&engine]() -> Engine& { return engine; });
 	}

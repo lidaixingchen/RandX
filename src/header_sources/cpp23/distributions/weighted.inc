@@ -1,6 +1,17 @@
 	namespace detail
 	{
 		// @randx-include ../../common/distributions/prepared_weights.inc
+
+		template <class C>
+		using WeightRangeValue = std::ranges::range_value_t<const C>;
+
+		template <class C>
+		concept WeightRange = std::ranges::forward_range<const C>
+			&& IsWeightValue<WeightRangeValue<C>>
+			&& std::convertible_to<std::ranges::range_reference_t<const C>, WeightRangeValue<C>>;
+
+		template <class C>
+		inline constexpr bool is_weight_range_v = WeightRange<C>;
 	}
 
 	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标

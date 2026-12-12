@@ -45,6 +45,30 @@ struct ScriptedEngine
     std::size_t calls = 0;
 };
 
+struct WeightSentinel
+{
+    const int* end{};
+
+    friend bool operator==(const int* it, WeightSentinel s) { return it == s.end; }
+    friend bool operator==(WeightSentinel s, const int* it) { return it == s; }
+    friend bool operator!=(const int* it, WeightSentinel s) { return !(it == s); }
+    friend bool operator!=(WeightSentinel s, const int* it) { return !(it == s); }
+};
+
+struct WeightRange
+{
+    using value_type = int;
+    using size_type = std::size_t;
+    std::array<int, 4> values{1, 0, 3, 2};
+    bool empty() const { return values.empty(); }
+
+    friend const int* begin(const WeightRange& range) { return range.values.data(); }
+    friend WeightSentinel end(const WeightRange& range)
+    {
+        return {range.values.data() + range.values.size()};
+    }
+};
+
 struct UntouchedWeights
 {
     const int* begin() const { throw std::runtime_error("开始遍历权重"); }
@@ -61,6 +85,8 @@ struct HasWeightedSample<T, std::void_t<decltype(
 
 static_assert(HasWeightedSample<std::array<double, 3>>::value);
 static_assert(HasWeightedSample<std::forward_list<int>>::value);
+static_assert(HasWeightedSample<WeightRange>::value);
+static_assert(std::is_constructible_v<RandX::WeightedIndexDistribution, const WeightRange&>);
 static_assert(!HasWeightedSample<std::vector<bool>>::value);
 
 constexpr std::size_t PopulationSize = 4;
@@ -117,6 +143,24 @@ inline void EnumerateProbabilities(const Weights& weights, std::size_t count,
 TEST_SUITE("公共/基础/抽样")
 {
     using namespace RandXTest::WeightedSampling;
+
+    TEST_CASE("带权抽样与分布支持自定义首尾函数和异型哨兵")
+    {
+        const WeightRange range;
+        const Indices positive{0, 2, 3};
+        RandX::Xoshiro256StarStar actual{Seed};
+        auto reference = actual;
+        CHECK(RandX::RandWeightedSampleIndices(range, 0).empty());
+        CHECK(RandX::RandWeightedSampleIndices(actual, range, positive.size()) == positive);
+        CHECK(actual.serialize() == reference.serialize());
+
+        constexpr std::size_t count = 2;
+        CHECK(RandX::RandWeightedSampleIndices(actual, range, count)
+            == RandX::RandWeightedSampleIndices(reference, range.values, count));
+        RandX::WeightedIndexDistribution distribution(range);
+        CHECK(distribution(actual) == RandX::RandWeighted(reference, range));
+        CHECK(actual.serialize() == reference.serialize());
+    }
 
     TEST_CASE("RandWeightedSampleIndices 零请求和全取保留引擎状态")
     {

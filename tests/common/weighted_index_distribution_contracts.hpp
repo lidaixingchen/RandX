@@ -24,7 +24,13 @@ inline constexpr std::array DenseWeights{1, 4, 2, 3};
 inline constexpr std::array SingleActiveWeights{0, 0, 1};
 inline constexpr auto SingleActiveIndex = SingleActiveWeights.size() - 1;
 
+struct VoidEmptyWeights : std::array<int, DenseWeights.size()>
+{
+    void empty() const {}
+};
+
 static_assert(std::is_constructible_v<Distribution, const decltype(DenseWeights)&>);
+static_assert(!std::is_constructible_v<Distribution, const VoidEmptyWeights&>);
 static_assert(!std::is_convertible_v<decltype(DenseWeights), Distribution>);
 static_assert(!std::is_constructible_v<Distribution, int>);
 static_assert(!std::is_constructible_v<Distribution, const std::vector<bool>&>);
