@@ -83,6 +83,57 @@ class TestPractRandPolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_plan_item(item)
 
+    def test_policy_rejects_engine_seed_strategy_mismatches(self) -> None:
+        policy_path: Path = PRACTRAND_DIR / "practrand_policy.json"
+        original: dict[str, object] = json.loads(policy_path.read_text(encoding="utf-8"))
+        mismatches: tuple[tuple[str, str], ...] = (
+            ("sfc64", "os_entropy"),
+            ("chacha20", "fixed"),
+        )
+        for engine_name, seed_strategy in mismatches:
+            with self.subTest(engine=engine_name, seed_strategy=seed_strategy):
+                policy: dict[str, object] = json.loads(json.dumps(original))
+                engines: list[dict[str, object]] = policy["engines"]  # type: ignore[assignment]
+                next(engine for engine in engines if engine["name"] == engine_name)["seed_strategy"] = seed_strategy
+                with tempfile.TemporaryDirectory() as temporary_directory:
+                    invalid_path: Path = Path(temporary_directory) / "policy.json"
+                    invalid_path.write_text(json.dumps(policy), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        load_practrand_policy(invalid_path)
+
+    def test_policy_rejects_fixed_seed_outside_uint64(self) -> None:
+        policy_path: Path = PRACTRAND_DIR / "practrand_policy.json"
+        policy: dict[str, object] = json.loads(policy_path.read_text(encoding="utf-8"))
+        policy["fixed_seed"] = 1 << 64
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            invalid_path: Path = Path(temporary_directory) / "policy.json"
+            invalid_path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_practrand_policy(invalid_path)
+
+    def test_plan_item_rejects_engine_seed_strategy_mismatches(self) -> None:
+        sfc_plan: dict[str, object] = self.build_plan(engine_name="sfc64")
+        sfc_item: dict[str, object] = dict(sfc_plan["items"][0])  # type: ignore[index]
+        sfc_item["seed_strategy"] = "os_entropy"
+        sfc_item["seed_value"] = None
+
+        chacha_plan: dict[str, object] = self.build_plan(engine_name="chacha20")
+        chacha_item: dict[str, object] = dict(chacha_plan["items"][0])  # type: ignore[index]
+        chacha_item["seed_strategy"] = "fixed"
+        chacha_item["seed_value"] = self.policy["fixed_seed"]
+
+        for item in (sfc_item, chacha_item):
+            with self.subTest(engine=item["engine"]):
+                with self.assertRaises(ValueError):
+                    validate_plan_item(item)
+
+    def test_plan_item_rejects_seed_values_outside_uint64(self) -> None:
+        plan: dict[str, object] = self.build_plan(engine_name="sfc64")
+        item: dict[str, object] = dict(plan["items"][0])  # type: ignore[index]
+        item["seed_value"] = 1 << 64
+        with self.assertRaises(ValueError):
+            validate_plan_item(item)
+
     def test_plan_item_file_and_github_matrix_keep_frozen_values(self) -> None:
         plan: dict[str, object] = self.build_plan(engine_name="sfc64")
         item: dict[str, object] = plan["items"][0]  # type: ignore[index]

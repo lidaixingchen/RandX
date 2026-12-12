@@ -584,6 +584,27 @@ class TestPractRandSubprocessLifecycle(unittest.TestCase):
         self.assertEqual(result.randx_commit, "actual-randx")
         self.assertEqual(result.practrand_commit, "actual-practrand")
 
+    def test_frozen_fixed_seed_matches_the_seed_recorded_in_the_report(self) -> None:
+        plan: dict[str, object] = run_practrand.build_practrand_plan(
+            policy=run_practrand.load_practrand_policy(), profile_name="quick",
+            engine_name="sfc64", length_override="32MB", timeout_override=5,
+        )
+        items: list[dict[str, object]] = plan["items"]  # type: ignore[assignment]
+        item: dict[str, object] = dict(items[0])
+        frozen_seed: int = run_practrand.DEFAULT_PRNG_SEED - 1
+        item["seed_value"] = frozen_seed
+
+        result: TestResult = test_engine(
+            generator=[sys.executable, str(MOCK_RUNNER)],
+            practrand=[sys.executable, str(MOCK_RUNNER)],
+            engine="sfc64", length="32MB", plan_item=item,
+            generator_env=dict(os.environ, MOCK_MODE="generator_infinite"),
+            tester_env=dict(os.environ, MOCK_MODE="pass_exit_0"),
+        )
+
+        self.assertEqual(result.seed, frozen_seed)
+        self.assertEqual(result.seed_value, frozen_seed)
+
     def test_binary_commit_comes_from_build_record(self):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "RNG_test"

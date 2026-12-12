@@ -116,6 +116,7 @@ WINDOWS_TERMINATE_PROCESS_EXIT_CODE = 1
 POSIX_SIGNAL_OFFSET = 128
 DEFAULT_TEST_TIMEOUT_SECONDS = 14400
 DEFAULT_PRNG_SEED = 0x9E3779B97F4A7C15
+MAX_UINT64_SEED = (1 << 64) - 1
 CANCELLATION_REQUESTED = False
 
 SUPERVISOR_ACCEPTABLE_EXIT_CODES = {0, POSIX_SIGPIPE, EXIT_SIGPIPE_SHELL, POSIX_SIGTERM, POSIX_SIGKILL}
@@ -286,6 +287,15 @@ def format_bytes_for_practrand(target_bytes: int) -> str:
     return f"{target_bytes}B"
 
 
+def validate_engine_seed_strategy(engine: str, seed_strategy: object) -> None:
+    """验证已支持引擎对应的种子策略."""
+    if engine not in ENGINES_64BIT | ENGINES_32BIT:
+        return
+    expected_strategy: str = "os_entropy" if engine == CSPRNG_ENGINE else "fixed"
+    if seed_strategy != expected_strategy:
+        raise ValueError(f"引擎 {engine} 只支持 seed_strategy={expected_strategy}")
+
+
 def load_practrand_policy(policy_path: Path | str = PRACTRAND_POLICY_FILE) -> dict[str, object]:
     """读取并校验策略文件中的 profile、引擎和 runner 预算."""
     path: Path = Path(policy_path)
@@ -301,6 +311,9 @@ def load_practrand_policy(policy_path: Path | str = PRACTRAND_POLICY_FILE) -> di
         raise ValueError("策略必须包含至少一个引擎")
     if not isinstance(runner_budget, dict):
         raise ValueError("策略必须包含 runner_budget")
+    fixed_seed: object = policy.get("fixed_seed")
+    if type(fixed_seed) is not int or not 0 <= fixed_seed <= MAX_UINT64_SEED:
+        raise ValueError("策略 fixed_seed 必须处于无符号 64 位范围")
 
     engine_names: list[str] = []
     for engine in engines:
@@ -313,6 +326,7 @@ def load_practrand_policy(policy_path: Path | str = PRACTRAND_POLICY_FILE) -> di
             raise ValueError("引擎策略缺少有效名称或输入位宽")
         if seed_strategy not in ("fixed", "os_entropy"):
             raise ValueError(f"引擎 {name} 的 seed_strategy 无效")
+        validate_engine_seed_strategy(name, seed_strategy)
         engine_names.append(name)
     if len(engine_names) != len(set(engine_names)):
         raise ValueError("策略中的引擎名称不能重复")
@@ -383,6 +397,7 @@ def build_practrand_plan(
     items: list[dict[str, object]] = []
     for engine in selected_engines:
         name: str = str(engine["name"])
+        validate_engine_seed_strategy(name, engine["seed_strategy"])
         target_length: str = length_override or target_lengths.get(name, target_lengths.get("default", ""))
         target_bytes: int = parse_length_to_bytes(target_length)
         if checkpoint_min_bytes > target_bytes:
@@ -457,13 +472,16 @@ def validate_plan_item(item: dict[str, object]) -> None:
     expected_width: int = 64 if engine in ENGINES_64BIT else 32
     if width != expected_width:
         raise ValueError(f"冻结计划的 {engine} 输入位宽与引擎分类不符")
+    validate_engine_seed_strategy(engine, item["seed_strategy"])
     minimum: int = int(item["checkpoint_min_bytes"])
     target: int = int(item["target_bytes"])
     timeout: int = int(item["timeout_seconds"])
     if minimum <= 0 or target <= 0 or minimum > target or timeout <= 0:
         raise ValueError("冻结计划中的长度或超时无效")
-    if item["seed_strategy"] == "fixed" and not isinstance(item["seed_value"], int):
+    if item["seed_strategy"] == "fixed" and type(item["seed_value"]) is not int:
         raise ValueError("固定 seed 策略必须带整数 seed_value")
+    if item["seed_strategy"] == "fixed" and not 0 <= int(item["seed_value"]) <= MAX_UINT64_SEED:
+        raise ValueError("固定 seed_value 必须处于无符号 64 位范围")
     if item["seed_strategy"] == "os_entropy" and item["seed_value"] is not None:
         raise ValueError("OS 熵 seed 策略的 seed_value 必须为空")
 

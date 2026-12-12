@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from run_practrand import atomic_write_json
+from run_practrand import atomic_write_json, validate_plan_item
 
 IDENTITY_FIELDS: tuple[str, ...] = (
     "engine",
@@ -44,6 +44,8 @@ def read_plan(plan_path: Path | str) -> dict[str, Any]:
         raise ValueError("冻结计划必须包含 items 数组")
     if any(not isinstance(item, dict) for item in items):
         raise ValueError("冻结计划中的每个项目必须为对象")
+    for item in items:
+        validate_plan_item(item)
     return plan
 
 
@@ -58,7 +60,7 @@ def load_report_files(results_dir: Path | str) -> tuple[list[dict[str, Any]], li
         try:
             with report_path.open("r", encoding="utf-8") as report_file:
                 report: Any = json.load(report_file)
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             errors.append(f"报告 JSON 无法读取 {report_path}: {error}")
             continue
         if isinstance(report, list):
@@ -116,11 +118,28 @@ def classify_project(expected: dict[str, Any], actual: dict[str, Any] | None, ma
     execution_status: str = str(actual.get("execution_status", ""))
     statistical_status: str = str(actual.get("statistical_status", ""))
     target_bytes: int = int(expected["target_bytes"])
-    tested_bytes: int = int(actual.get("reported_tested_bytes", 0))
-    test_count: int = int(actual.get("test_count", 0))
+    numeric_evidence: dict[str, int | None] = {}
+    numeric_errors: list[str] = []
+    for field in ("reported_tested_bytes", "test_count", "run_suspicious_count"):
+        try:
+            numeric_evidence[field] = int(actual.get(field, 0))
+        except (OverflowError, TypeError, ValueError):
+            numeric_evidence[field] = None
+            numeric_errors.append(f"{field} 数值证据无法转换为整数: {actual.get(field)!r}")
 
-    if actual_status == "statistical_failure" or statistical_status == "failure":
+    tested_bytes: int | None = numeric_evidence["reported_tested_bytes"]
+    test_count: int | None = numeric_evidence["test_count"]
+    suspicious_count: int | None = numeric_evidence["run_suspicious_count"]
+    statistical_failure: bool = (
+        actual_status == "statistical_failure" or statistical_status == "failure"
+    )
+
+    if statistical_failure:
         result_status: str = "statistical_failure"
+    elif numeric_errors:
+        result_status = "environment_error"
+    elif tested_bytes is None or test_count is None:
+        result_status = "environment_error"
     elif execution_status in ("failed", "unknown") or actual_status == "environment_error":
         result_status = "environment_error"
     elif phase != "final" or execution_status in ("timeout", "cancelled"):
@@ -135,6 +154,9 @@ def classify_project(expected: dict[str, Any], actual: dict[str, Any] | None, ma
         result_status = "pass"
 
     reason: str = str(actual.get("reason", ""))
+    if numeric_errors:
+        numeric_error_reason: str = "；".join(numeric_errors)
+        reason = f"{reason}；{numeric_error_reason}" if reason else numeric_error_reason
     if result_status == "inconclusive" and not reason:
         reason = f"完整测试证据不足: {tested_bytes}/{target_bytes} 字节，{test_count} 项检验"
     return {
@@ -144,7 +166,7 @@ def classify_project(expected: dict[str, Any], actual: dict[str, Any] | None, ma
         "reported_tested_bytes": tested_bytes,
         "target_bytes": target_bytes,
         "test_count": test_count,
-        "run_suspicious_count": int(actual.get("run_suspicious_count", 0)),
+        "run_suspicious_count": suspicious_count,
         "suspicious_markers": actual.get("suspicious_markers", []),
         "log_file": actual.get("log_file", ""),
         "report_file": actual.get("report_file", ""),

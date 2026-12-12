@@ -44,16 +44,15 @@ class TestPractRandWorkflow(unittest.TestCase):
         self.assertIn("--plan artifacts/plan/practrand-plan.json", self.workflow)
         self.assertIn("--matrix-result \"$MATRIX_RESULT\"", self.workflow)
         self.assertIn("--github-summary \"$GITHUB_STEP_SUMMARY\"", self.workflow)
-        self.assertIn("statusLabels", self.workflow)
-        self.assertIn("github.rest.issues.create", self.workflow)
         self.assertIn("steps.summary.outcome != 'success'", self.workflow)
         self.assertIn("--profile", self.runner)
         self.assertIn("--checkpoint-min", self.runner)
         self.assertIn("--timeout", self.runner)
         self.assertIn("compare_identity", self.summarizer)
 
-    def test_scheduled_and_manual_runs_select_runner_verified_profiles(self) -> None:
-        self.assertIn("if [ \"$EVENT_NAME\" = \"schedule\" ]; then PROFILE=nightly; fi", self.workflow)
+    def test_manual_runs_select_runner_verified_profiles(self) -> None:
+        self.assertIn("  workflow_dispatch:", self.workflow)
+        self.assertNotIn("  schedule:", self.workflow)
         self.assertIn("default: quick", self.workflow)
         policy: dict[str, object] = __import__("json").loads(
             (REPO_ROOT / "tools" / "pract_rand" / "practrand_policy.json").read_text(encoding="utf-8")

@@ -1,8 +1,6 @@
-name: PractRand Nightly
+name: PractRand
 
 on:
-  schedule:
-    - cron: '0 16 * * *'
   workflow_dispatch:
     inputs:
       profile:
@@ -46,7 +44,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: practrand-nightly
@@ -65,7 +62,6 @@ jobs:
       - name: Create frozen PractRand plan
         id: create-plan
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_PROFILE: ${{ inputs.profile }}
           INPUT_ENGINE: ${{ inputs.engine }}
           INPUT_LENGTH: ${{ inputs.length }}
@@ -74,7 +70,6 @@ jobs:
         run: |
           PROFILE="$INPUT_PROFILE"
           ENGINE="$INPUT_ENGINE"
-          if [ "$EVENT_NAME" = "schedule" ]; then PROFILE=nightly; fi
           if [ -z "$PROFILE" ]; then PROFILE=quick; fi
           if [ -z "$ENGINE" ]; then ENGINE=all; fi
           ARGS=(--profile "$PROFILE" --plan-output practrand-plan.json --github-output "$GITHUB_OUTPUT")
@@ -205,64 +200,6 @@ jobs:
           name: practrand-summary-${{ github.run_id }}-${{ github.run_attempt }}
           path: practrand-summary.json
           if-no-files-found: warn
-
-      - name: Create issue for scheduled failures
-        if: always() && github.event_name == 'schedule' && steps.summary.outcome != 'success'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            let summary;
-            try {
-              summary = JSON.parse(fs.readFileSync('practrand-summary.json', 'utf8'));
-            } catch (error) {
-              summary = {
-                status: 'environment_error',
-                profile: 'unknown',
-                profile_acceptance_status: 'unknown',
-                projects: [],
-                errors: [`结构化汇总无法读取：${error.message}`]
-              };
-            }
-            const statusLabels = {
-              statistical_failure: '统计失败',
-              environment_error: '环境异常',
-              inconclusive: '证据不足'
-            };
-            const category = statusLabels[summary.status] || '环境异常';
-            const titlePrefix = `[PractRand Nightly][${category}]`;
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'nightly',
-              per_page: 100
-            });
-            const duplicate = issues.find(issue => issue.title.startsWith(titlePrefix));
-            if (duplicate) {
-              core.info(`已有未关闭 issue #${duplicate.number}，跳过创建`);
-              return;
-            }
-            const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const projectLines = summary.projects.map(project => {
-              const evidence = (project.evidence || []).filter(Boolean).join(', ');
-              return `- **${project.engine}**: ${project.status} — ${project.reason || '无附加说明'}${evidence ? `（证据：${evidence}）` : ''}`;
-            });
-            const errorLines = (summary.errors || []).map(error => `- ${error}`);
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `${titlePrefix} ${new Date().toISOString().slice(0, 10)}`,
-              body: [
-                `PractRand nightly 结果为 **${summary.status}**。`,
-                '',
-                `详见 [workflow run](${runUrl})。Profile: \`${summary.profile}\` (${summary.profile_acceptance_status})。`,
-                '',
-                ...projectLines,
-                ...(errorLines.length ? ['', '汇总错误：', ...errorLines] : [])
-              ].join('\n'),
-              labels: ['bug', 'statistics-quality', 'nightly']
-            });
 
       - name: Fail workflow when summary is not a complete pass
         if: always() && steps.summary.outcome != 'success'
