@@ -125,6 +125,10 @@ T 须为整数类型且不为 bool，N 还须不超过 `std::numeric_limits<T>::
 
 `RandStudentT` 与 `RandFisherF` 的自由度须为正有限数。常规参数使用标准库分布；自由度小于 2 的参数和极大自由度参数使用共同的对数 Gamma 路径，避免消减与中间乘积溢出。参数与类型决定路径，默认及显式引擎采用相同算法。极端尾部超过返回类型的有限范围时，按浮点结果返回无穷；Fisher-F 结果下溢时可舍入为零。
 
+### 权重选取与复用
+
+`RandWeighted([engine,] weights)` 校验固定权重，过滤零项后返回原下标。重复抽取时可构造 `RandX::WeightedIndexDistribution dist(weights)`，由 `dist(engine)` 返回 `std::size_t` 下标。对象拥有权重分布和原下标映射，源容器可在构造后销毁。已有标准分布时可以调用 `RandWeighted([engine,] dist)` 复用 `std::discrete_distribution`。详见[权重分布复用](权重分布复用.md)。
+
 ### 整数分布类型契约
 
 三个整数分布默认返回 `int`，默认与显式引擎重载采用相同的类型政策：

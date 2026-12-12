@@ -1,0 +1,140 @@
+#ifndef RANDX_TESTS_COMMON_WEIGHTED_INDEX_DISTRIBUTION_CONTRACTS_HPP
+#define RANDX_TESTS_COMMON_WEIGHTED_INDEX_DISTRIBUTION_CONTRACTS_HPP
+
+#include <array>
+#include <cstddef>
+#include <limits>
+#include <list>
+#include <random>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
+#include "doctest.h"
+#include "fixtures.hpp"
+
+namespace RandXTest::WeightedIndexFixtures
+{
+using Distribution = RandX::WeightedIndexDistribution;
+using Engine = RandX::Xoshiro256StarStar;
+
+inline constexpr auto Seed = TestConstants::kDefaultEngineTestSeed;
+inline constexpr std::size_t DrawCount = 128;
+inline constexpr std::array DenseWeights{1, 4, 2, 3};
+inline constexpr std::array SingleActiveWeights{0, 0, 1};
+inline constexpr auto SingleActiveIndex = SingleActiveWeights.size() - 1;
+
+static_assert(std::is_constructible_v<Distribution, const decltype(DenseWeights)&>);
+static_assert(!std::is_convertible_v<decltype(DenseWeights), Distribution>);
+static_assert(!std::is_constructible_v<Distribution, int>);
+static_assert(!std::is_constructible_v<Distribution, const std::vector<bool>&>);
+static_assert(!std::is_constructible_v<Distribution, const std::list<std::string>&>);
+static_assert(std::is_invocable_r_v<std::size_t, Distribution&, std::mt19937&>);
+static_assert(std::is_same_v<std::invoke_result_t<Distribution&, Engine&>, std::size_t>);
+static_assert(!std::is_invocable_v<Distribution&, int&>);
+static_assert(!std::is_invocable_v<Distribution&, Engine>);
+static_assert(!std::is_invocable_v<const Distribution&, Engine&>);
+
+template<class WeightContainer>
+void CheckSequence(Distribution& distribution, const WeightContainer& weights)
+{
+    Engine reusableEngine{Seed};
+    Engine containerEngine{Seed};
+    for (std::size_t draw = 0; draw < DrawCount; ++draw)
+    {
+        CHECK(distribution(reusableEngine) == RandX::RandWeighted(containerEngine, weights));
+    }
+    CHECK(reusableEngine.serialize() == containerEngine.serialize());
+}
+}
+
+TEST_SUITE("公共/基础/分布")
+{
+    using namespace RandXTest::WeightedIndexFixtures;
+
+    TEST_CASE("WeightedIndexDistribution 校验权重且保留默认引擎状态")
+    {
+        constexpr auto maxWeight = (std::numeric_limits<double>::max)();
+        constexpr auto minWeight = (std::numeric_limits<double>::min)();
+        constexpr auto infinity = std::numeric_limits<double>::infinity();
+        constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
+        constexpr std::array allZero{0, 0};
+        constexpr std::array negative{1, -1};
+        constexpr std::array infinite{1.0, infinity};
+        constexpr std::array notANumber{1.0, nan};
+        constexpr std::array underflow{maxWeight, minWeight};
+
+        const auto defaultState = RandX::DefaultEngine().serialize();
+        CHECK_THROWS_AS((void)Distribution(std::vector<int>{}), std::invalid_argument);
+        CHECK_THROWS_AS((void)Distribution(allZero), std::invalid_argument);
+        CHECK_THROWS_AS((void)Distribution(negative), std::invalid_argument);
+        CHECK_THROWS_AS((void)Distribution(infinite), std::invalid_argument);
+        CHECK_THROWS_AS((void)Distribution(notANumber), std::invalid_argument);
+        CHECK_THROWS_AS((void)Distribution(underflow), std::range_error);
+        CHECK(RandX::DefaultEngine().serialize() == defaultState);
+
+        Distribution distribution(DenseWeights);
+        CheckSequence(distribution, DenseWeights);
+        CHECK(RandX::DefaultEngine().serialize() == defaultState);
+    }
+
+    TEST_CASE("WeightedIndexDistribution 保留源容器的权重与原下标")
+    {
+        auto distribution = []
+        {
+            std::list<int> weights(SingleActiveWeights.begin(), SingleActiveWeights.end());
+            Distribution result(weights);
+            weights.clear();
+            weights.push_back(SingleActiveWeights.back());
+            return result;
+        }();
+
+        Engine engine{Seed};
+        CHECK(distribution(engine) == SingleActiveIndex);
+        CheckSequence(distribution, SingleActiveWeights);
+    }
+
+    TEST_CASE("WeightedIndexDistribution 复制移动与权重替换")
+    {
+        Distribution original(DenseWeights);
+        Distribution copy(original);
+        Distribution moved(std::move(copy));
+        copy = Distribution(SingleActiveWeights);
+        CheckSequence(copy, SingleActiveWeights);
+
+        Distribution assigned(SingleActiveWeights);
+        assigned = original;
+        copy = std::move(assigned);
+        assigned = Distribution(SingleActiveWeights);
+        original = Distribution(SingleActiveWeights);
+
+        CHECK_THROWS_AS((void)(moved = Distribution(std::vector<int>{})), std::invalid_argument);
+        CheckSequence(moved, DenseWeights);
+        CheckSequence(copy, DenseWeights);
+        CheckSequence(assigned, SingleActiveWeights);
+        CheckSequence(original, SingleActiveWeights);
+    }
+
+    TEST_CASE("WeightedIndexDistribution 稀疏极端权重与容器序列等价")
+    {
+        constexpr auto maxWeight = (std::numeric_limits<double>::max)();
+        constexpr auto minWeight = (std::numeric_limits<double>::min)();
+        constexpr std::array largeWeights{0.0, maxWeight, 0.0, maxWeight / 2.0, 0.0};
+        constexpr std::array smallWeights{0.0, minWeight, 0.0, minWeight / 2.0, 0.0};
+        for (const auto& weights : {largeWeights, smallWeights})
+        {
+            Distribution distribution(weights);
+            CheckSequence(distribution, weights);
+
+            Engine engine{Seed};
+            for (std::size_t draw = 0; draw < DrawCount; ++draw)
+            {
+                const auto index = distribution(engine);
+                REQUIRE(index < weights.size());
+                CHECK(weights[index] > 0.0);
+            }
+        }
+    }
+}
+
+#endif

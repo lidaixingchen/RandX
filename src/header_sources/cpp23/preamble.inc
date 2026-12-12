@@ -100,6 +100,8 @@
 # include <ranges>
 # include <string>
 # include <string_view>
+# include <memory>
+# include <utility>
 # include <charconv>
 # include <system_error>
 # include <unordered_set>

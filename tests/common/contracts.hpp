@@ -6,6 +6,7 @@
 #include "state_snapshot_contracts.hpp"
 #include "sampling_contracts.hpp"
 #include "distribution_contracts.hpp"
+#include "weighted_index_distribution_contracts.hpp"
 #include "convenience_contracts.hpp"
 #include "affine_stability_contracts.hpp"
 #include "scaled_distribution_contracts.hpp"

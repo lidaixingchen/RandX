@@ -3,6 +3,18 @@
 		// @randx-include ../../common/distributions/prepared_weights.inc
 	}
 
+	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标
+	class WeightedIndexDistribution
+	{
+	// @randx-include ../../common/distributions/weighted_index_distribution.inc
+
+		/// @brief 使用指定引擎抽取原下标
+		/// @pre 当前对象具有已构造的权重状态
+		template <detail::RandomEngine Engine>
+		[[nodiscard]] std::size_t operator()(Engine& engine)
+		// @randx-include ../../common/distributions/weighted_index_distribution_draw.inc
+	};
+
 	/// @brief 按权重随机选取索引
 	/// @param weights 权重容器（元素为数值类型）
 	/// @return 按权重概率选中的索引值

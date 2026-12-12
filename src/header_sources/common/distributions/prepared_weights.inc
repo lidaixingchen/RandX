@@ -1,14 +1,29 @@
-		template <class WeightContainer>
+		template <class C, class = void>
+		struct IsWeightContainer : std::false_type {};
+
+		template <class C>
+		struct IsWeightContainer<C, std::void_t<
+			typename C::value_type,
+			decltype(std::declval<const C&>().empty()),
+			decltype(std::begin(std::declval<const C&>())),
+			decltype(std::end(std::declval<const C&>())),
+			typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>>
+			: std::bool_constant<
+				std::is_arithmetic_v<typename C::value_type> &&
+				!std::is_same_v<std::remove_cv_t<typename C::value_type>, bool> &&
+				std::is_base_of_v<std::forward_iterator_tag,
+					typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>> {};
+
+		template <class Index>
 		struct PreparedWeights
 		{
-			using Size = typename WeightContainer::size_type;
-			std::vector<Size> active_indices;
+			std::vector<Index> active_indices;
 			std::vector<double> normalized_weights;
 		};
 
-		template <class WeightContainer>
+		template <class WeightContainer, class Index = typename WeightContainer::size_type>
 		[[nodiscard]]
-		inline PreparedWeights<WeightContainer> PrepareWeights(const WeightContainer& weights)
+		inline PreparedWeights<Index> PrepareWeights(const WeightContainer& weights)
 		{
 			if (weights.empty())
 			{
@@ -56,8 +71,8 @@
 				throw std::invalid_argument("RandWeighted: at least one weight must be strictly positive");
 			}
 
-			PreparedWeights<WeightContainer> result;
-			typename WeightContainer::size_type currentIndex = 0;
+			PreparedWeights<Index> result;
+			Index currentIndex = 0;
 
 			for (const auto& w : weights)
 			{

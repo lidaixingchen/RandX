@@ -100,6 +100,8 @@
 # include <ranges>
 # include <string>
 # include <string_view>
+# include <memory>
+# include <utility>
 # include <charconv>
 # include <system_error>
 # include <unordered_set>
@@ -3099,17 +3101,32 @@ namespace RandX
 
 	namespace detail
 	{
-		template <class WeightContainer>
+		template <class C, class = void>
+		struct IsWeightContainer : std::false_type {};
+
+		template <class C>
+		struct IsWeightContainer<C, std::void_t<
+			typename C::value_type,
+			decltype(std::declval<const C&>().empty()),
+			decltype(std::begin(std::declval<const C&>())),
+			decltype(std::end(std::declval<const C&>())),
+			typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>>
+			: std::bool_constant<
+				std::is_arithmetic_v<typename C::value_type> &&
+				!std::is_same_v<std::remove_cv_t<typename C::value_type>, bool> &&
+				std::is_base_of_v<std::forward_iterator_tag,
+					typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::iterator_category>> {};
+
+		template <class Index>
 		struct PreparedWeights
 		{
-			using Size = typename WeightContainer::size_type;
-			std::vector<Size> active_indices;
+			std::vector<Index> active_indices;
 			std::vector<double> normalized_weights;
 		};
 
-		template <class WeightContainer>
+		template <class WeightContainer, class Index = typename WeightContainer::size_type>
 		[[nodiscard]]
-		inline PreparedWeights<WeightContainer> PrepareWeights(const WeightContainer& weights)
+		inline PreparedWeights<Index> PrepareWeights(const WeightContainer& weights)
 		{
 			if (weights.empty())
 			{
@@ -3157,8 +3174,8 @@ namespace RandX
 				throw std::invalid_argument("RandWeighted: at least one weight must be strictly positive");
 			}
 
-			PreparedWeights<WeightContainer> result;
-			typename WeightContainer::size_type currentIndex = 0;
+			PreparedWeights<Index> result;
+			Index currentIndex = 0;
 
 			for (const auto& w : weights)
 			{
@@ -3179,6 +3196,59 @@ namespace RandX
 			return result;
 		}
 	}
+
+	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标
+	class WeightedIndexDistribution
+	{
+	private:
+		struct State
+		{
+			explicit State(detail::PreparedWeights<std::size_t> prepared)
+				: distribution(prepared.normalized_weights.begin(), prepared.normalized_weights.end()),
+				  activeIndices(std::move(prepared.active_indices))
+			{}
+
+			std::discrete_distribution<std::size_t> distribution;
+			std::vector<std::size_t> activeIndices;
+		};
+
+		std::unique_ptr<State> state_;
+
+	public:
+		/// @brief 校验并保存权重对应的分布和原下标映射
+		/// @throws std::invalid_argument 权重为空、含负值或非有限值、或没有正权重
+		/// @throws std::range_error 正权重归一化后下溢至零
+		template <class WeightContainer, std::enable_if_t<detail::IsWeightContainer<WeightContainer>::value, int> = 0>
+		explicit WeightedIndexDistribution(const WeightContainer& weights)
+			: state_(std::make_unique<State>(detail::PrepareWeights<WeightContainer, std::size_t>(weights)))
+		{}
+
+		WeightedIndexDistribution(const WeightedIndexDistribution& other)
+			: state_(other.state_ ? std::make_unique<State>(*other.state_) : nullptr)
+		{}
+
+		WeightedIndexDistribution(WeightedIndexDistribution&&) noexcept = default;
+
+		WeightedIndexDistribution& operator=(const WeightedIndexDistribution& other)
+		{
+			if (this != &other)
+			{
+				WeightedIndexDistribution replacement(other);
+				state_.swap(replacement.state_);
+			}
+			return *this;
+		}
+
+		WeightedIndexDistribution& operator=(WeightedIndexDistribution&&) noexcept = default;
+
+		/// @brief 使用指定引擎抽取原下标
+		/// @pre 当前对象具有已构造的权重状态
+		template <detail::RandomEngine Engine>
+		[[nodiscard]] std::size_t operator()(Engine& engine)
+		{
+			return state_->activeIndices[state_->distribution(engine)];
+		}
+	};
 
 	/// @brief 按权重随机选取索引
 	/// @param weights 权重容器（元素为数值类型）
