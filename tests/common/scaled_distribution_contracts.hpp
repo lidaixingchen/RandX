@@ -129,6 +129,28 @@ TEST_SUITE("公共/基础/缩放分布")
         CHECK(engine == direct);
     }
 
+    TEST_CASE("RandWeibull 在单位指数样本接近一时区分相邻的双精度尾部")
+    {
+        using Engine = RandXTest::ExtendedFixtures::CallCountingEngine<std::uint64_t, 0, UINT64_MAX>;
+        constexpr double shape = 8e-19;
+        constexpr double scale = 0x1p-100;
+        constexpr std::uint64_t finite_word = 0xa1d2a7274c433000ULL;
+        constexpr auto spacing = std::uint64_t{1} <<
+            (std::numeric_limits<std::uint64_t>::digits - std::numeric_limits<double>::digits);
+        // 对应 u = word / 2^64，以高精度计算 scale × (-ln(1-u))^(1/shape)。
+        constexpr double reference = 1.66153233275065699387e279;
+        constexpr double log_tolerance = 8 * std::numeric_limits<double>::epsilon();
+        Engine engine;
+        engine.value = finite_word;
+        const double sample = RandX::RandWeibull(engine, shape, scale);
+        CHECK(std::isfinite(sample));
+        CHECK(std::abs(std::log(sample) / std::log(reference) - 1.0) < log_tolerance);
+        CHECK(engine.call_count == 1);
+        engine.value += spacing;
+        CHECK(RandX::RandWeibull(engine, shape, scale) == (std::numeric_limits<double>::infinity)());
+        CHECK(engine.call_count == 2);
+    }
+
     TEST_CASE("缩放分布保留单位样本下溢后的有限尾部")
     {
         constexpr std::uint64_t Half = 0x8000000000000000ULL;

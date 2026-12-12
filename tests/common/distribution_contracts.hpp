@@ -286,6 +286,27 @@ TEST_SUITE("公共/基础/分布")
         CHECK(RandX::RandBinomial(outside, trials, tiny) == 0);
         CHECK(outside.idx == 2);
     }
+    TEST_CASE("RandBinomial 在最小次正规概率处区分期限两侧")
+    {
+        using RandXTest::ExtendedFixtures::Scripted64BitEngine;
+        constexpr int trial_exponent = std::numeric_limits<std::uint64_t>::digits - 1;
+        constexpr auto trials = std::uint64_t{1} << trial_exponent;
+        constexpr auto probability = std::numeric_limits<double>::denorm_min();
+        constexpr int word_bits = std::numeric_limits<std::uint64_t>::digits;
+        constexpr int unit_exponent = std::numeric_limits<double>::digits
+            - std::numeric_limits<double>::min_exponent - trial_exponent;
+        constexpr int trailing_bits = word_bits - unit_exponent % word_bits;
+        constexpr auto boundary = std::uint64_t{1} << trailing_bits;
+        for (const auto word : {boundary - boundary / 4, boundary + boundary / 4})
+        {
+            Scripted64BitEngine engine;
+            engine.seq.resize(unit_exponent / word_bits);
+            engine.seq.push_back(word);
+            engine.seq.push_back(engine.max());
+            CHECK(RandX::RandBinomial(engine, trials, probability) == (word < boundary ? 1 : 0));
+        }
+    }
+
     TEST_CASE("RandBinomial 互补概率保持同一稀有事件和后继状态")
     {
         constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;

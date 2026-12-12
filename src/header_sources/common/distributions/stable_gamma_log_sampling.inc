@@ -152,11 +152,25 @@
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
-			// 缩小尺度时按目标精度取均匀样本，在工作精度中完成指数变换。
-			const WorkT unit_sample = scale < T{1}
-				? -std::log1p(-static_cast<WorkT>(
-					std::generate_canonical<T, std::numeric_limits<T>::digits>(engine)))
-				: std::exponential_distribution<WorkT>{}(engine);
+			WorkT unit_sample;
+			if (scale < T{1})
+			{
+				const WorkT u = std::generate_canonical<T, std::numeric_limits<T>::digits>(engine);
+				unit_sample = -std::log1p(-u);
+				if (std::abs(unit_sample - WorkT{1}) <= std::sqrt(std::numeric_limits<WorkT>::epsilon()))
+				{
+					// u₀ = 1 - exp(-1) 分成最接近的 binary64 值和余项。
+					// -log(1-u) = 1 - log1p(-e × (u-u₀))，先保留与 1 的微小差量再除以形状。
+					constexpr WorkT center = WorkT{0x1.43a54e4e98864p-1};
+					constexpr WorkT center_remainder =
+						static_cast<WorkT>(1.24287536727883631677218829607651071655e-17L);
+					const WorkT offset = (u - center) - center_remainder;
+					const WorkT log_unit = std::log1p(-std::log1p(-std::exp(WorkT{1}) * offset));
+					return ExpToPositiveSample<T>(log_unit / shape + std::log(static_cast<WorkT>(scale)));
+				}
+			}
+			else
+				unit_sample = std::exponential_distribution<WorkT>{}(engine);
 			if (unit_sample == WorkT{0})
 				return T{0};
 			const WorkT log_sample = WeibullSampleLogValue(

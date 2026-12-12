@@ -32,18 +32,20 @@
 			}
 
 			// 各试验的单位指数时钟在此期限内响起的概率为 rare。
-			// 剩余 n 个时钟的最短等待时间服从速率为 n 的指数分布。
-			double remaining = -std::log1p(-rare);
+			// 以剩余时钟数放大时间轴，使等待量服从单位指数分布，避免除法把它舍入到次正规期限上。
+			double remaining = -std::log1p(-rare) * static_cast<double>(trials);
 			T events = 0;
 			while (events < trials)
 			{
 				const double unit = BinomialWaitingUnit(engine);
 				if (unit >= 1.0)
 					break;
-				const double wait = -std::log1p(-unit) / static_cast<double>(trials - events);
-				if (wait > remaining)
+				const double wait = -std::log1p(-unit);
+				if (wait >= remaining)
 					break;
 				remaining -= wait;
+				// 一个时钟已响起，剩余期限的比例由 n 变为 n - 1。
+				remaining -= remaining / static_cast<double>(trials - events);
 				++events;
 			}
 			return probability == rare ? events : static_cast<T>(trials - events);

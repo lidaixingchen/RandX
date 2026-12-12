@@ -2980,11 +2980,25 @@ namespace RandX
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
-			// 缩小尺度时按目标精度取均匀样本，在工作精度中完成指数变换。
-			const WorkT unit_sample = scale < T{1}
-				? -std::log1p(-static_cast<WorkT>(
-					std::generate_canonical<T, std::numeric_limits<T>::digits>(engine)))
-				: std::exponential_distribution<WorkT>{}(engine);
+			WorkT unit_sample;
+			if (scale < T{1})
+			{
+				const WorkT u = std::generate_canonical<T, std::numeric_limits<T>::digits>(engine);
+				unit_sample = -std::log1p(-u);
+				if (std::abs(unit_sample - WorkT{1}) <= std::sqrt(std::numeric_limits<WorkT>::epsilon()))
+				{
+					// u₀ = 1 - exp(-1) 分成最接近的 binary64 值和余项。
+					// -log(1-u) = 1 - log1p(-e × (u-u₀))，先保留与 1 的微小差量再除以形状。
+					constexpr WorkT center = WorkT{0x1.43a54e4e98864p-1};
+					constexpr WorkT center_remainder =
+						static_cast<WorkT>(1.24287536727883631677218829607651071655e-17L);
+					const WorkT offset = (u - center) - center_remainder;
+					const WorkT log_unit = std::log1p(-std::log1p(-std::exp(WorkT{1}) * offset));
+					return ExpToPositiveSample<T>(log_unit / shape + std::log(static_cast<WorkT>(scale)));
+				}
+			}
+			else
+				unit_sample = std::exponential_distribution<WorkT>{}(engine);
 			if (unit_sample == WorkT{0})
 				return T{0};
 			const WorkT log_sample = WeibullSampleLogValue(
@@ -4613,18 +4627,20 @@ namespace RandX
 			}
 
 			// 各试验的单位指数时钟在此期限内响起的概率为 rare。
-			// 剩余 n 个时钟的最短等待时间服从速率为 n 的指数分布。
-			double remaining = -std::log1p(-rare);
+			// 以剩余时钟数放大时间轴，使等待量服从单位指数分布，避免除法把它舍入到次正规期限上。
+			double remaining = -std::log1p(-rare) * static_cast<double>(trials);
 			T events = 0;
 			while (events < trials)
 			{
 				const double unit = BinomialWaitingUnit(engine);
 				if (unit >= 1.0)
 					break;
-				const double wait = -std::log1p(-unit) / static_cast<double>(trials - events);
-				if (wait > remaining)
+				const double wait = -std::log1p(-unit);
+				if (wait >= remaining)
 					break;
 				remaining -= wait;
+				// 一个时钟已响起，剩余期限的比例由 n 变为 n - 1。
+				remaining -= remaining / static_cast<double>(trials - events);
 				++events;
 			}
 			return probability == rare ? events : static_cast<T>(trials - events);
