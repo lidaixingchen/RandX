@@ -53,7 +53,7 @@ python -X utf8 tools/check_header_maintenance.py `
 ```powershell
 # 必备
 git --version           # >= 2.30
-xmake --version         # >= 2.7（用于 xrepo 验证）
+xmake --version         # >= 2.8.2（用于 xrepo 验证）
 
 # 可选（用于本地 port 验证，CI 已覆盖）
 vcpkg version           # 任意受支持版本
