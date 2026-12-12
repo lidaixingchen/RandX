@@ -101,92 +101,80 @@ jobs:
             --decoy-prefix "$env:RUNNER_TEMP/randx-build-tree"
 
   xrepo-validate:
-    name: xmake-repo port
-    runs-on: ubuntu-24.04
+    name: xmake-repo port (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install GCC 14 (for C++23 support required by RandX.hpp on_test)
+      - name: 核对 xmake 配方与发布版本
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $version = $env:INPUT_VERSION
+          if ([string]::IsNullOrEmpty($version)) {
+            $version = (Get-Content -Raw ports/randx/vcpkg.json | ConvertFrom-Json).version
+          }
+          $recipe = Get-Content -Raw packaging/xmake-repo/packages/r/randx/xmake.lua
+          $port = [regex]::Match($recipe, '(?m)^\s*add_versions\("([^"]+)"').Groups[1].Value
+          if ($port -ne $version) {
+            throw "xmake 首条配方版本为 $port，目标版本为 $version"
+          }
+          "RANDX_PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: 安装 GCC 14
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
           sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
           sudo apt-get update
           sudo apt-get install -y g++-14
+          echo "CC=gcc-14" >> "$GITHUB_ENV"
+          echo "CXX=g++-14" >> "$GITHUB_ENV"
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1
+        if: runner.os == 'Windows'
 
       - name: Set up xmake
         uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a  # v1
         with:
           xmake-version: latest
 
-      - name: Resolve version
-        id: ver
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
-          else
-            PORT_VER=$(python3 -c 'import json; print(json.load(open("ports/randx/vcpkg.json"))["version"])')
-            echo "version=$PORT_VER" >> "$GITHUB_OUTPUT"
-          fi
+      - name: 注册本地 xmake 仓库
+        run: xrepo add-repo local-randx "$PWD/packaging/xmake-repo"
 
-      - name: Verify port version matches tag
-        env:
-          TAG_VER: ${{ steps.ver.outputs.version }}
-        run: |
-          PORT_VER=$(grep -E '^\s*add_versions' packaging/xmake-repo/packages/r/randx/xmake.lua | head -1 | sed -E 's/.*add_versions\("([^"]+)".*/\1/')
-          echo "Port version: $PORT_VER"
-          echo "Tag version:   $TAG_VER"
-          if [ "$PORT_VER" != "$TAG_VER" ]; then
-            echo "::error::Version mismatch: xmake.lua=$PORT_VER vs tag=$TAG_VER"
-            exit 1
-          fi
+      - name: 安装发布包并编译双标准片段
+        run: xrepo install -y "local-randx@randx $env:RANDX_PACKAGE_VERSION"
 
-      - name: Register local xmake-repo
+      - name: 使用 xmake 包依赖构建并运行双标准消费者
+        working-directory: examples/consumer_validation
         run: |
-          xrepo add-repo local-randx "$PWD/packaging/xmake-repo"
-
-      - name: Install randx via xrepo (triggers on_test snippet compile)
-        env:
-          CC: gcc-14
-          CXX: g++-14
-          PACKAGE_VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          xrepo install -y "local-randx@randx $PACKAGE_VERSION"
-
-      - name: Build and run consumers through the xmake package dependency
-        env:
-          CC: gcc-14
-          CXX: g++-14
-          RANDX_PACKAGE_VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          cd examples/consumer_validation
+          $PSNativeCommandUseErrorActionPreference = $true
           xmake build -y randx_consumer_cpp17 randx_consumer_cpp23
           xmake run randx_consumer_cpp17
           xmake run randx_consumer_cpp23
 
-      - name: Verify headers installed
-        env:
-          PACKAGE_VERSION: ${{ steps.ver.outputs.version }}
+      - name: 核对安装版本和头文件
         run: |
-          xrepo fetch --json "local-randx@randx $PACKAGE_VERSION" | python3 -c '
-          import json
-          import pathlib
-          import sys
-
-          package, = json.load(sys.stdin)
-          include_dirs = package.get("includedirs", [])
-          if isinstance(include_dirs, str):
-              include_dirs = [include_dirs]
-          headers = ("RandX.hpp", "RandX_Cpp17.hpp")
-          for include_dir in map(pathlib.Path, include_dirs):
-              if all((include_dir / header).is_file() for header in headers):
-                  for header in headers:
-                      print(f"OK: {include_dir / header}")
-                  break
-          else:
-              sys.exit("::error::目标版本的安装目录缺少 RandX 头文件")
-          '
+          $packages = @(xrepo fetch --json "local-randx@randx $env:RANDX_PACKAGE_VERSION" | ConvertFrom-Json)
+          if ($packages.Count -ne 1 -or $packages[0].version -ne $env:RANDX_PACKAGE_VERSION) {
+            throw "xrepo 返回的包与目标版本 $env:RANDX_PACKAGE_VERSION 不符"
+          }
+          foreach ($dir in $packages[0].includedirs) {
+            if ((Test-Path -LiteralPath "$dir/RandX.hpp" -PathType Leaf) -and
+                (Test-Path -LiteralPath "$dir/RandX_Cpp17.hpp" -PathType Leaf)) {
+              Write-Host "RandX $env:RANDX_PACKAGE_VERSION 的双标准头文件已安装到 $dir"
+              exit 0
+            }
+          }
+          throw "目标版本的安装目录缺少 RandX 头文件"
 
   summary:
     name: Summary

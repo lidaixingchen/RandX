@@ -209,6 +209,8 @@ ChaCha20 生命周期中的敏感材料擦除由头文件后端处理。CMake �
 
 使用 CMake FetchContent 时固定所需的发布标签。使用包管理器时，从[主分支](https://github.com/lidaixingchen/RandX/tree/master)获取随发布归档登记的 vcpkg overlay 和 xmake 配方。官方包仓库的收录情况见[发布流程](docs/RELEASING.md#渠道概览)。
 
+两个头文件采用 UTF-8 编码。使用 MSVC 时为包含它们的目标启用 `/utf-8`，避免编译器按系统代码页解读源码。CMake 项目可在 `if(MSVC)` 中设置 `target_compile_options(myapp PRIVATE /utf-8)`，xmake 项目在对应目标中设置 `set_encodings("utf-8")`。
+
 ### CMake FetchContent
 
 选择与头文件对应的 CMake 目标，自动传播语言标准及平台链接依赖：

@@ -246,7 +246,7 @@ gh workflow run packaging-validation.yml --ref master -f "version=$version"
 gh run list --commit (git rev-parse HEAD)
 ```
 
-通过 `gh run watch <运行编号> --exit-status` 核对主分支 CI 及两个打包任务。确认消费者从目标版本加载头文件，按变更记录准备中文发布说明，将功能、兼容性及迁移说明链接指向对应标签。
+通过 `gh run watch <运行编号> --exit-status` 核对主分支 CI、Windows 的 vcpkg 安装和两个平台的 xmake 安装。确认消费者从目标版本加载头文件，按变更记录准备中文发布说明，将功能、兼容性及迁移说明链接指向对应标签。
 
 ```powershell
 gh release create "v$version" --verify-tag --title "RandX $version" --notes-file build/发布说明.md --latest
@@ -269,8 +269,8 @@ gh release view "v$version"
 | Job | Runner | 验证内容 |
 |-----|--------|---------|
 | `vcpkg-validate` | windows-latest | overlay port 安装；从所选 vcpkg 前缀加载配置，编译、链接并运行 C++17／C++23 消费者 |
-| `xrepo-validate` | ubuntu-24.04 + GCC 14 | 本地仓库按指定版本安装；xmake 包依赖编译并运行 C++17／C++23 消费者，port `on_test` 同时编译两标准片段 |
-| `summary` | ubuntu-24.04 | 汇总两个 job 的结果到 GitHub Actions Summary |
+| `xrepo-validate` | ubuntu-24.04 + GCC 14、windows-latest + MSVC | 从本地仓库安装指定版本，`on_test` 按 UTF-8 编译双标准片段，通过包依赖构建并运行 C++17／C++23 消费者，核对版本和头文件目录 |
+| `summary` | ubuntu-24.04 | 汇总 vcpkg 和 xmake 矩阵的结果到 GitHub Actions Summary |
 
 **失败常见原因**：
 - SHA 不匹配 → tarball 与 tag 不对应，重新计算
@@ -289,7 +289,7 @@ gh release view "v$version"
 - [ ] CHANGELOG.md 已追加新版本小节
 - [ ] 本地 `vcpkg install randx --classic --overlay-ports=ports` 通过
 - [ ] CTest 的 `test_build_tree_consumers` 与 `test_installed_consumers` 通过
-- [ ] xmake package dependency 下的 C++17、C++23 消费者通过
+- [ ] Ubuntu 与 Windows 的 xmake 包依赖均通过 C++17、C++23 消费者验证
 - [ ] commit + tag 已推送
 - [ ] CI 工作流 Packaging Validation 全绿
 - [ ] 正式 Release 的标签、发布说明和下载内容已核对

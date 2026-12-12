@@ -34,7 +34,7 @@ package("randx")
                 RandX::SecureRandomBytes(buf, sizeof(buf));
                 (void)v;
             }
-        ]]}, {configs = {languages = "c++23"}}))
+        ]]}, {configs = {languages = "c++23", encodings = "utf-8"}}))
         assert(package:check_cxxsnippets({test = [[
             #include <RandX_Cpp17.hpp>
             #include <cstdint>
@@ -44,5 +44,5 @@ package("randx")
                 RandX::SecureRandomBytes(buf, sizeof(buf));
                 (void)v;
             }
-        ]]}, {configs = {languages = "c++17"}}))
+        ]]}, {configs = {languages = "c++17", encodings = "utf-8"}}))
     end)
