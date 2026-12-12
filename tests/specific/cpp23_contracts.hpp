@@ -559,6 +559,49 @@ TEST_SUITE("专属/C++23/范围")
             || explicitValue.value == secondValue || explicitValue.value == thirdValue));
 
     }
+    TEST_CASE("RandElement 支持 iota 的宽差值和独立哨兵")
+    {
+        using Index = std::uint64_t;
+        constexpr long long First = 0;
+        constexpr long long Last = 10;
+        constexpr long long Limit = Last - 1;
+        const auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        auto population = std::views::iota(First, Last);
+        auto unsized = population | std::views::take_while([](long long value) { return value < Limit; });
+        using Diff = std::ranges::range_difference_t<decltype(population)>;
+        using Draw = std::conditional_t<std::is_integral_v<Diff> &&
+            std::numeric_limits<Diff>::digits <= std::numeric_limits<Index>::digits, Diff, Index>;
+        static_assert(!std::ranges::sized_range<decltype(unsized)>);
+        RandX::Xoshiro256StarStar expected(seed);
+        const auto expectedIndex = RandX::RandInt<Draw>(expected, Draw{0}, static_cast<Draw>(Last - First - 1));
+        RandX::Reseed(seed);
+        CHECK(RandX::ranges::RandElement(population) == First + static_cast<long long>(expectedIndex));
+        CHECK(RandX::DefaultEngine() == expected);
+
+        RandX::Xoshiro256StarStar engine(seed);
+        const auto selected = RandX::RandElement(engine, population.begin(), population.end());
+        CHECK(*selected == First + static_cast<long long>(expectedIndex));
+        CHECK(engine == expected);
+
+        long long expectedValue = First;
+        expected = RandX::Xoshiro256StarStar{seed};
+        for (auto value = First + 1; value < Limit; ++value)
+        {
+            if (RandX::RandInt<Draw>(expected, Draw{0}, static_cast<Draw>(value - First)) == 0)
+                expectedValue = value;
+        }
+        RandX::Reseed(seed);
+        CHECK(RandX::ranges::RandElement(unsized) == expectedValue);
+        CHECK(RandX::DefaultEngine() == expected);
+        engine = RandX::Xoshiro256StarStar{seed};
+        CHECK(RandX::ranges::RandElement(engine, unsized) == expectedValue);
+        CHECK(engine == expected);
+
+        const auto state = engine;
+        CHECK_THROWS_AS((void)RandX::RandElement(engine, population.end(), population.begin()), std::invalid_argument);
+        CHECK(engine == state);
+    }
+
     TEST_CASE("RandElement 与 views::filter 组合")
     {
         RandX::Reseed(RandXTest::TestConstants::kDefaultEngineTestSeed);
@@ -638,6 +681,9 @@ TEST_SUITE("专属/C++23/范围")
         RandX::Reseed(RandX::DefaultSeed);
         CHECK_THROWS_AS((void)RandX::RandSample(population, std::size_t{1}), std::length_error);
         CHECK_THROWS_AS((void)RandX::RandSample(population.begin(), population.end(), WideDiff{1}), std::length_error);
+        CHECK_THROWS_AS((void)RandX::RandElement(engine, population.begin(), population.end()), std::length_error);
+        CHECK_THROWS_AS((void)RandX::ranges::RandElement(population), std::length_error);
+        CHECK(engine == original);
         CHECK(RandX::DefaultEngine() == original);
 
     }

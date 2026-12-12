@@ -13,7 +13,6 @@
 				is_random_access_container_v<Container>
 				&& std::is_same_v<decltype(std::begin(std::declval<Container&>())),
 					decltype(std::end(std::declval<Container&>()))>
-				&& !std::is_const_v<std::remove_reference_t<Container>>
 				&& std::is_move_constructible_v<typename std::iterator_traits<
 					decltype(std::begin(std::declval<Container&>()))>::value_type>
 				&& std::is_move_assignable_v<typename std::iterator_traits<

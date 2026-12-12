@@ -84,6 +84,36 @@ TEST_SUITE("专属/C++17/SFINAE约束")
 			"C++17 container RandSample must require matching begin and end types");
 
     }
+    TEST_CASE("RandShuffle 按迭代器的元素可写性接受视图")
+    {
+        const auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        constexpr std::size_t PopulationSize = 5;
+        std::array<int, PopulationSize> values{3, 7, 11, 13, 19};
+        auto expected = values;
+        RandX::Xoshiro256StarStar engine(seed);
+        std::shuffle(expected.begin(), expected.end(), engine);
+
+        struct BufferView
+        {
+            int* first;
+            int* last;
+            int* begin() const { return first; }
+            int* end() const { return last; }
+            std::size_t size() const { return static_cast<std::size_t>(last - first); }
+        };
+        struct ReadOnlyView
+        {
+            const int* begin() const;
+            const int* end() const;
+            std::size_t size() const;
+        };
+        static_assert(!can_shuffle<const ReadOnlyView>::value);
+        const BufferView view{values.data(), values.data() + values.size()};
+        RandX::Reseed(seed);
+        RandX::RandShuffle(view);
+        CHECK(values == expected);
+        CHECK(RandX::DefaultEngine() == engine);
+    }
     TEST_CASE("RandSample 类型签名支持只读复制元素与不可复制引擎")
     {
         using Item = RandXTest::SamplingContractFixtures::NonDefaultReadOnlyCopyItem;

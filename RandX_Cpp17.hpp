@@ -3006,43 +3006,52 @@ namespace detail
 
 	namespace detail
 	{
+		using RandElementCount = std::uint64_t;
+
+		template <class Diff, class Engine>
+		inline RandElementCount DrawRandElementIndex(Engine& engine, RandElementCount upper)
+		{
+			if constexpr (std::is_integral_v<Diff> &&
+				std::numeric_limits<Diff>::digits <= std::numeric_limits<RandElementCount>::digits)
+			{
+				if (upper <= static_cast<RandElementCount>((std::numeric_limits<Diff>::max)()))
+					return static_cast<RandElementCount>(RandInt<Diff>(engine, Diff{0}, static_cast<Diff>(upper)));
+			}
+			return RandInt<RandElementCount>(engine, RandElementCount{0}, upper);
+		}
+
+		template <class It, class Diff, class GetEngine>
+		inline It RandElementRandomAccess(It first, Diff size, GetEngine&& getEngine)
+		{
+			if (size <= Diff{0})
+				throw std::invalid_argument("RandElement: empty range");
+
+			if constexpr (std::numeric_limits<Diff>::digits > std::numeric_limits<RandElementCount>::digits)
+			{
+				if (size > static_cast<Diff>((std::numeric_limits<RandElementCount>::max)()))
+					throw std::length_error("RandElement: range exceeds count capacity");
+			}
+			const auto upper = static_cast<RandElementCount>(size) - 1;
+			return first + static_cast<Diff>(DrawRandElementIndex<Diff>(getEngine(), upper));
+		}
+
 		template <class T, class Diff, class It, class Sentinel, class GetEngine>
 		inline T
 		RandElementInput(It& first, Sentinel& last, GetEngine&& getEngine)
 		{
-			using Count = std::uint64_t;
-			constexpr Count maxCount = (std::numeric_limits<Count>::max)();
+			constexpr auto maxCount = (std::numeric_limits<RandElementCount>::max)();
 
 			if (first == last)
 				throw std::invalid_argument("RandElement: empty range");
 			T selected = *first;
 			++first;
-			Count count = 1;
+			RandElementCount count = 1;
 			while (first != last)
 			{
 				if (count == maxCount)
 					throw std::length_error("RandElement: range exceeds count capacity");
 
-				auto& engine = getEngine();
-				Count index;
-				if constexpr (std::numeric_limits<Diff>::digits <= std::numeric_limits<Count>::digits)
-				{
-					if (count <= static_cast<Count>((std::numeric_limits<Diff>::max)()))
-					{
-						const Diff upper = static_cast<Diff>(count);
-						index = static_cast<Count>(RandInt<Diff>(engine, Diff{0}, upper));
-					}
-					else
-					{
-						index = RandInt<Count>(engine, Count{0}, count);
-					}
-				}
-				else
-				{
-					const Diff upper = static_cast<Diff>(count);
-					index = static_cast<Count>(RandInt<Diff>(engine, Diff{0}, upper));
-				}
-				if (index == 0)
+				if (DrawRandElementIndex<Diff>(getEngine(), count) == 0)
 					selected = *first;
 				++first;
 				++count;
@@ -3094,11 +3103,8 @@ namespace detail
 	[[nodiscard]]
 	inline It RandElement(It first, It last)
 	{
-		using Diff = typename std::iterator_traits<It>::difference_type;
-		const Diff n = std::distance(first, last);
-		if (n <= 0)
-			throw std::invalid_argument("RandElement: empty range");
-		return std::next(first, RandInt<Diff>(Diff{0}, n - 1));
+		return detail::RandElementRandomAccess(first, std::distance(first, last),
+			[]() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}
 
 	/// @brief 从迭代器范围内随机取一个元素（输入迭代器：O(n) reservoir sampling）
@@ -3128,11 +3134,8 @@ namespace detail
 	[[nodiscard]]
 	inline It RandElement(Engine& engine, It first, It last)
 	{
-		using Diff = typename std::iterator_traits<It>::difference_type;
-		const Diff n = std::distance(first, last);
-		if (n <= 0)
-			throw std::invalid_argument("RandElement: empty range");
-		return std::next(first, RandInt<Diff>(engine, Diff{0}, n - 1));
+		return detail::RandElementRandomAccess(first, std::distance(first, last),
+			[&engine]() -> Engine& { return engine; });
 	}
 
 	/// @brief 从迭代器范围内随机取一个元素（指定引擎，输入迭代器）
@@ -3239,7 +3242,6 @@ namespace detail
 				is_random_access_container_v<Container>
 				&& std::is_same_v<decltype(std::begin(std::declval<Container&>())),
 					decltype(std::end(std::declval<Container&>()))>
-				&& !std::is_const_v<std::remove_reference_t<Container>>
 				&& std::is_move_constructible_v<typename std::iterator_traits<
 					decltype(std::begin(std::declval<Container&>()))>::value_type>
 				&& std::is_move_assignable_v<typename std::iterator_traits<

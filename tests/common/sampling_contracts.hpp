@@ -537,6 +537,23 @@ TEST_SUITE("公共/基础/抽样")
             elementEngine, NarrowIterator{narrowExplicitElementInput}, NarrowIterator{});
         CHECK((narrowExplicitElement >= 0 && narrowExplicitElement < populationSize));
 
+        RandX::Xoshiro256StarStar expectedElementEngine(seed);
+        int expectedElement = 0;
+        constexpr auto maxNarrow = (std::numeric_limits<NarrowDifference>::max)();
+        for (int value = 1; value < populationSize; ++value)
+        {
+            const auto index = value <= maxNarrow
+                ? static_cast<std::uint64_t>(RandX::RandInt<NarrowDifference>(
+                    expectedElementEngine, NarrowDifference{0}, static_cast<NarrowDifference>(value)))
+                : RandX::RandInt<std::uint64_t>(expectedElementEngine, 0, static_cast<std::uint64_t>(value));
+            if (index == 0)
+                expectedElement = value;
+        }
+        CHECK(narrowDefaultElement == expectedElement);
+        CHECK(narrowExplicitElement == expectedElement);
+        CHECK(elementEngine == expectedElementEngine);
+        CHECK(RandX::DefaultEngine() == expectedElementEngine);
+
         RandX::Reseed(seed);
         std::istringstream narrowDefaultSampleInput(encodedPopulation);
         const auto narrowDefaultSample = RandX::RandSample(

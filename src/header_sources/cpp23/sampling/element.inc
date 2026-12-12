@@ -37,11 +37,8 @@
 	[[nodiscard]]
 	inline It RandElement(It first, Sentinel last)
 	{
-		using Diff = std::iter_difference_t<It>;
-		const Diff n = static_cast<Diff>(last - first);
-		if (n <= 0)
-			throw std::invalid_argument("RandElement: empty range");
-		return std::next(first, RandInt<Diff>(Diff{0}, n - 1));
+		return detail::RandElementRandomAccess(first, last - first,
+			[]() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}
 
 	/// @brief 从迭代器范围内随机取一个元素（输入迭代器：O(n) reservoir sampling）
@@ -70,11 +67,8 @@
 	[[nodiscard]]
 	inline It RandElement(Engine& engine, It first, Sentinel last)
 	{
-		using Diff = std::iter_difference_t<It>;
-		const Diff n = static_cast<Diff>(last - first);
-		if (n <= 0)
-			throw std::invalid_argument("RandElement: empty range");
-		return std::next(first, RandInt<Diff>(engine, Diff{0}, n - 1));
+		return detail::RandElementRandomAccess(first, last - first,
+			[&engine]() -> Engine& { return engine; });
 	}
 
 	/// @brief 从迭代器范围内随机取一个元素（指定引擎，输入迭代器）
