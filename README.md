@@ -12,12 +12,26 @@
 
 ## 版本选择
 
+本文对应 RandX **2.0.0**。已发布版本、下载和对应源码见 [GitHub Releases](https://github.com/lidaixingchen/RandX/releases/latest)。使用 1.x 的项目请先看 [v1.5.0 使用说明](https://github.com/lidaixingchen/RandX/tree/v1.5.0)和[升级到 2.0](docs/升级到2.0.md)。两种 C++ 标准各选一份头文件，整个程序使用同一版本。
+
 | 头文件 | 标准 | 命名空间 | 说明 |
 |--------|------|----------|------|
 | **RandX.hpp** | C++23 | `RandX` | Concepts 约束、8 引擎、便捷 API、编译期随机与 ranges 接口 |
 | **RandX_Cpp17.hpp** | C++17 | `RandX` | SFINAE 约束、相同的 8 引擎及共同便捷 API |
 
 两版本的共同算法由同一维护来源生成。相同种子和状态下，引擎原始输出一致；共同便捷 API 的跨标准行为由契约测试与 parity 验证。依赖标准库分布的结果还受标准库实现影响。
+
+### 如何复现实验
+
+| 要复现的内容 | 使用方式 | 需要保持一致的条件 |
+| --- | --- | --- |
+| 原始随机字与随机流 | 显式播种的内置统计引擎、`MakeStreamEngine`、[连续分流](docs/连续随机流.md) | 引擎类型、种子或原始状态、流编号、消耗顺序 |
+| 中途保存与继续 | [`SaveState` 和 `RestoreState`](docs/状态快照.md) | 七种内置统计引擎按类型和布局版本恢复。调用方另行保存分布缓存与任务进度 |
+| 不同标准库中的整数、洗牌、索引 | [`RandX::portable`](docs/确定性采样.md) | 同一满幅 32 位或 64 位输出范围、原始序列、参数、初始排列和调用顺序 |
+| 普通整数分布、容器抽样、权重分布 | 默认 API 或显式引擎 | 还要固定标准库实现和版本。默认引擎按线程分别播种 |
+| 浮点分布与带权无放回抽样 | 显式引擎、相同的分布状态 | 还要固定浮点精度、数学库和编译选项。舍入可能影响边界与排序 |
+
+[入门示例](examples/getting_started.cpp)演示从同一状态重放一次抽取。需要跨标准库对照时，参见[确定性采样示例](examples/portable_sampling.cpp)与[固定序列](tests/fixtures/portable_sequences.txt)。
 
 ## API 参考文档
 
@@ -48,7 +62,9 @@
 
 - 支持跳跃的引擎提供 `jump()` / `longJump()` 与 `MakeStreamEngine` 多流接口；流间隔及每流消耗预算取决于引擎
 - PRNG 提供 `serialize()` / `deserialize()`；数组状态引擎另提供 `operator<<` / `operator>>`
-- `discard(n)` 跳过
+- [`StreamSequence`](docs/连续随机流.md) 按连续编号分配独立引擎，支持跨分段进位和编号耗尽检测
+- [`SaveState` 与 `RestoreState`](docs/状态快照.md) 以带引擎名和版本的文本保存与恢复状态
+- `discard(n)` 跳过指定数量的引擎输出
 
 **安全**
 
@@ -126,7 +142,15 @@ int main()
 }
 ```
 
-更多示例见 [examples/](examples/) 目录（引擎管理、编译期随机、多流并行、三角分布场景模拟、ChaCha20、按权重选取）。
+### 按位置抽样
+
+| 场景 | 入口 | 可运行示例 |
+| --- | --- | --- |
+| 从大规模总体按固定映射选取少量位置 | `portable::RandSampleIndices(engine, size, count)` | [索引抽样](examples/portable_sampling.cpp) |
+| 固定权重，允许重复抽中同一项 | `WeightedIndexDistribution dist(weights)`，每次调用 `dist(engine)` | [权重分布复用](examples/weighted_distribution.cpp) |
+| 依次按剩余权重比例选择互异位置 | `RandWeightedSampleIndices(engine, weights, count)`，按原下标升序返回 | [带权抽样](examples/weighted_sampling.cpp) |
+
+更多示例见 [examples/](examples/) 目录。
 
 重复使用相同分布参数时，可以持有标准库分布并直接传入 RandX 引擎；批量输出使用 `std::generate_n` 和引用捕获，保留同一分布对象的缓存。输出迭代器支持已有范围填充、序列追加和关联容器插入。双版本完整示例见[分布复用与批量生成](examples/distribution_generation.cpp)，参数、状态和默认引擎使用规则见 [API 说明](docs/API.md#分布复用与标准库批量生成)。
 
@@ -142,13 +166,17 @@ int main()
 | | `RandBits<N>()` | N 位随机整数 |
 | 分布 | `RandNormal` `RandExp` `RandPoisson` `RandGamma` `RandBeta` `RandBinomial` `RandBernoulli` `RandLogNormal` `RandGeometric` `RandCauchy` `RandWeibull` `RandExtremeValue` `RandChiSquared` `RandStudentT` `RandFisherF` `RandWeighted` `RandTriangular` | 17 种统计分布与权重选取 |
 | 容器 | `RandElement` / `RandSample` / `RandShuffle` / `RandPermutation` / `RandFill` / `RandVector` | 容器版 + 迭代器版 |
+| 索引抽样 | `RandSampleIndices` / [`RandWeightedSampleIndices`](docs/带权索引抽样.md) | 均匀或带权无放回选取位置 |
+| 权重复用 | [`WeightedIndexDistribution`](docs/权重分布复用.md) | 一次校验权重，重复抽取原下标 |
+| 确定性采样 | `portable::RandInt` / `portable::RandShuffle` / `portable::RandSampleIndices` | 指定引擎，跨标准库固定映射 |
 | ranges | `ranges::RandElement` / `RandSample` / `RandShuffle` / `RandFill` | 仅 C++23 |
 | 字符串 | `RandString(len, charset)` / `RandUUID()` | 随机字符串 / UUID v4 |
 | 编译期 | `RandIntCE<T, Seed>(min, max)` / `ShuffleCE` / `ShuffledArray` | 仅 C++23 |
 | 序列化 | `serialize()` / `deserialize()` | PRNG 状态持久化 |
-| | `operator<<` / `operator>>` | 数组状态引擎的流式输入输出 |
+| | `operator<<` / `operator>>` / `EngineStateTraits` | 数组状态引擎的流式输入输出与状态规则 |
+| | `SaveState` / `RestoreState` | 七种内置统计引擎的版本化文本快照 |
 | CSPRNG | `ChaCha20()` / `reseed()` / `SecureRandomBytes()` / `SecureSeed()` / `IsOsCryptoEntropyAvailable()` | 密码学安全 |
-| 引擎控制 | `jump()` / `longJump()` / `discard(n)` / `MakeStreamEngine` / `Reseed(seed)` / `RandomSeed()` | 并行与播种 |
+| 引擎控制 | `jump()` / `longJump()` / `discard(n)` / `MakeStreamEngine` / `StreamSequence` / `Reseed(seed)` / `RandomSeed()` | 并行与播种 |
 
 > CharSet 枚举：`Alphanumeric` / `Alpha` / `Lower` / `Upper` / `Digit` / `Hex` / `Printable` / `Base64` / `Base64UrlSafe`。
 > 普通运行时采样的默认重载使用线程局部 `Xoshiro256StarStar`，也提供显式引擎重载，例如 `RandInt(rng, min, max)`。安全接口直接使用 OS 熵；编译期随机使用模板种子。
@@ -179,7 +207,7 @@ ChaCha20 生命周期中的敏感材料擦除由头文件后端处理。CMake �
 
 ## 安装与集成
 
-RandX v1.5.0 已发布，可直接用 CMake FetchContent 获取。仓库内的 vcpkg overlay 与 xmake 配方用于本地预演；官方包仓库的当前版本与审核状态见[发布流程](docs/RELEASING.md#渠道概览)。
+使用 CMake FetchContent 时固定所需的发布标签。使用包管理器时，从[主分支](https://github.com/lidaixingchen/RandX/tree/master)获取随发布归档登记的 vcpkg overlay 和 xmake 配方。官方包仓库的收录情况见[发布流程](docs/RELEASING.md#渠道概览)。
 
 ### CMake FetchContent
 
@@ -189,7 +217,7 @@ RandX v1.5.0 已发布，可直接用 CMake FetchContent 获取。仓库内的 v
 include(FetchContent)
 FetchContent_Declare(RandX
     GIT_REPOSITORY https://github.com/lidaixingchen/RandX.git
-    GIT_TAG v1.5.0
+    GIT_TAG v2.0.0
 )
 FetchContent_MakeAvailable(RandX)
 target_link_libraries(myapp PRIVATE RandX::Cpp23)
@@ -203,23 +231,23 @@ target_link_libraries(myapp PRIVATE RandX::Cpp23)
 vcpkg install randx --classic --overlay-ports=path/to/this/repo/ports
 ```
 
-v1.5.0 的 port 通过本仓库 overlay 使用。
+安装的版本由 [overlay 清单](https://github.com/lidaixingchen/RandX/blob/master/ports/randx/vcpkg.json) 指定。
 
 ### xrepo / xmake
 
 ```bash
 xrepo add-repo local-randx path/to/this/repo/packaging/xmake-repo
-xrepo install "local-randx@randx 1.5.0"
+xrepo install "local-randx@randx 2.0.0"
 ```
 
-该命令从本地仓库安装已预演的 v1.5.0 配方。
+可选版本见[本地仓库配方](https://github.com/lidaixingchen/RandX/blob/master/packaging/xmake-repo/packages/r/randx/xmake.lua)。
 
 ### find_package
 
 安装 RandX 后，消费者可以通过配置包选择标准对应的导出目标：
 
 ```cmake
-find_package(RandX CONFIG REQUIRED)
+find_package(RandX 2 CONFIG REQUIRED)
 target_link_libraries(myapp PRIVATE RandX::Cpp23)
 ```
 

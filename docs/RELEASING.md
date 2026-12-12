@@ -2,7 +2,7 @@
 
 本指南面向 RandX 维护者，描述如何将新版本发布到三个发布渠道。
 
-整数分布类型候选集的收紧按破坏性变更管理：对外发布前确定主版本，同步版本声明、包描述与发布标签，并提供 [API 类型迁移说明](API.md#整数分布类型契约)。当前工作区的实现与本地验收记录见[项目功能改进方案](项目功能改进方案.md#11-实施结果)，发布渠道中的已发布版本按下表独立登记。
+2.0 的类型和状态契约按主版本管理，用户适配步骤见[升级到 2.0](升级到2.0.md)。源码版本、发布归档与上游包仓库各有独立的版本记录。执行顺序见[后续版本发布](#后续版本发布)。
 
 ## 共同源码维护与发布检查
 
@@ -36,13 +36,13 @@ python -X utf8 tools/check_header_maintenance.py `
 
 ## 渠道概览
 
-截至 2026-10-05，GitHub 最新 release 与 tag 均为 [`v1.5.0`](https://github.com/lidaixingchen/RandX/releases/tag/v1.5.0)，tag 指向 `708a64c6b04333c4cdfacd3c4fbeffd569d0608a`。
+[GitHub Releases](https://github.com/lidaixingchen/RandX/releases/latest) 提供最新正式版。`master` 在发布准备期间可以领先于正式版。主分支 [vcpkg 清单](https://github.com/lidaixingchen/RandX/blob/master/ports/randx/vcpkg.json)和 [xmake 配方](https://github.com/lidaixingchen/RandX/blob/master/packaging/xmake-repo/packages/r/randx/xmake.lua) 登记已有归档的版本。
 
-| 渠道 | 适用用户 | 本地准备 | 上游可安装状态 |
-|------|---------|---------|------|
-| **vcpkg 官方 ports** | CMake / MSBuild 用户 | `ports/randx/` 已准备 v1.5.0 overlay；版本登记目录仅作模板 | 官方仓库尚无 `ports/randx/`；[PR #53027](https://github.com/microsoft/vcpkg/pull/53027) 仍为开放状态，内容是旧版 1.4.2 |
-| **xmake-repo** | xmake 用户 | 本地配方已准备 v1.5.0 | [PR #10481](https://github.com/xmake-io/xmake-repo/pull/10481) 已合并，但[上游配方](https://github.com/xmake-io/xmake-repo/blob/master/packages/r/randx/xmake.lua)目前最高登记至 1.4.3；v1.5.0 尚未加入上游 |
-| **CMake FetchContent** | 满足项目 CMake 最低版本的用户 | 选择发布 tag | v1.5.0 可用 |
+| 渠道 | 如何获取 | 上游状态（2026-12-13） |
+| --- | --- | --- |
+| vcpkg | 克隆主分支，指定 `--overlay-ports=ports` | 官方仓库尚未收录 RandX，1.4.2 的 [PR #53027](https://github.com/microsoft/vcpkg/pull/53027) 已关闭，未合并 |
+| xmake | 注册主分支的 `packaging/xmake-repo`，指定所需版本 | 1.4.2 的 [PR #10481](https://github.com/xmake-io/xmake-repo/pull/10481) 已合并，[上游配方](https://github.com/xmake-io/xmake-repo/blob/master/packages/r/randx/xmake.lua) 最高登记至 1.4.3 |
+| CMake FetchContent | 固定 Git 发布标签 | 与已发布的 Git 标签对应 |
 
 上游 registry 通过 PR 审核接收包定义。CI 工作流 [`packaging-validation.yml`](../.github/workflows/packaging-validation.yml) 从本地 overlay／本地 xmake 仓库安装包，并用 C++17、C++23 消费者编译、链接和运行；该预演不代表上游 registry 已收录相同版本。提交 registry PR 前先核对上表及上游配方，避免重复提交或将旧版审核状态当作当前版本可安装。
 
@@ -75,27 +75,32 @@ vcpkg version           # 任意受支持版本
 本仓库的 `ports/randx/` 目录已就绪：
 - [`vcpkg.json`](../ports/randx/vcpkg.json) — 包清单
 - [`portfile.cmake`](../ports/randx/portfile.cmake) — 发布包安装脚本
-- 当前准备版本为 v1.5.0；开放的 vcpkg PR #53027 仍针对 v1.4.2，提交前应按发布授权推进当前版本的更新。
+- 版本从清单读取，归档地址由 `v${VERSION}` 生成。
 
 ### 2. 复制到 vcpkg fork
 
+从 RandX 仓库根目录开始，在同级目录准备个人 fork。下列步骤适用于首次提交 RandX port。
+
 ```powershell
-git clone https://github.com/<your-gh-user>/vcpkg.git
-cd vcpkg
-
-# 复制本仓库的 port 到 fork
-Copy-Item -Recurse <randx-repo>/ports/randx ports/randx
-
-# Bootstrap vcpkg（首次）
+$randxRoot = (Get-Location).Path
+$version = (Get-Content -Raw ports/randx/vcpkg.json | ConvertFrom-Json).version
+$account = gh api user --jq .login
+Set-Location ..
+gh repo clone "$account/vcpkg"
+Set-Location vcpkg
+$vcpkgRoot = (Get-Location).Path
 .\bootstrap-vcpkg.bat -disableMetrics
+git switch -c "add-randx-$version"
+Copy-Item -Recurse -LiteralPath "$randxRoot/ports/randx" -Destination ports/randx
+git add -- ports/randx
+git commit -m "feat(randx): 添加 $version 版本的安装配方"
 ```
 
 ### 3. 生成版本记录
 
-vcpkg 要求每个 port 在 `versions/` 下登记版本信息：
+`x-add-version` 从已提交的 port 读取 Git 树，生成 `versions/r-/randx.json` 并更新 `versions/baseline.json`。
 
 ```powershell
-# 自动生成 versions/r-/randx.json 并更新 versions/baseline.json
 .\vcpkg.exe x-add-version randx
 ```
 
@@ -114,29 +119,28 @@ vcpkg 要求每个 port 在 `versions/` 下登记版本信息：
 
 > `--classic` 必须加：本仓库根目录的 `vcpkg.json` 会让 vcpkg 误入 manifest mode。
 
-除检查头文件外，还需通过安装前缀执行两标准消费者验证。该验证明确选择安装前缀内的 `RandXConfig.cmake`，核对导出 include 目录，运行普通分布和 OS 熵初始化的 ChaCha20，并验证缺少配置时不会从其他 RandX 构建树回退：
+除检查头文件外，还需通过安装前缀执行两标准消费者验证。该验证明确选择安装前缀内的 `RandXConfig.cmake`，核对导出 include 目录，运行普通分布、OS 熵初始化的 ChaCha20、连续分流和权重分布。恢复快照后，带权索引与确定性索引抽样的结果及后继状态应能重现。检查还覆盖缺少目标配置时的查找隔离。
 
 ```powershell
-$prefix = "$env:VCPKG_ROOT/installed/x64-windows"
-python -X utf8 tools/validate_installed_consumers.py `
-  --consumer-source-dir examples/consumer_validation `
+$prefix = "$vcpkgRoot/installed/x64-windows"
+python -X utf8 "$randxRoot/tools/validate_installed_consumers.py" `
+  --consumer-source-dir "$randxRoot/examples/consumer_validation" `
   --work-dir "$env:TEMP/randx-vcpkg-consumers" `
   --prefix $prefix `
   --include-root $prefix `
-  --toolchain-file "$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+  --toolchain-file "$vcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
   --configuration Release
 ```
 
 ### 5. 提交 PR
 
 ```powershell
-git checkout -b add-randx-1.5.0
-git add ports/randx versions/r-/randx.json versions/baseline.json
-git commit -m "New port: randx/1.5.0"
-git push origin add-randx-1.5.0
+git add -- versions/r-/randx.json versions/baseline.json
+git commit -m "chore(randx): 登记 $version 的版本记录"
+git push origin "add-randx-$version"
 ```
 
-在 GitHub 上向 `microsoft/vcpkg:master` 发起 PR。等待维护者 review（通常 1~5 天）。
+获得上游提交授权后，使用 `gh pr create --draft --repo microsoft/vcpkg` 提交到上游。
 
 ---
 
@@ -147,18 +151,22 @@ git push origin add-randx-1.5.0
 本仓库的 `packaging/xmake-repo/packages/r/randx/xmake.lua` 已就绪：
 - 含跨平台 OS 熵源链接（Windows `bcrypt` / macOS `Security`）
 - 含 C++17、C++23 `on_test` 编译验证
-- 含 v1.5.0 tarball 的 SHA256
-- 上游 PR #10481 已合并 v1.4.2；上游配方当前最高登记至 1.4.3，本地配置等待 v1.5.0 更新 PR
+- 按 `add_versions` 维护各版本发布归档的 SHA256
 
 ### 2. 复制到 xmake-repo fork
 
+从 RandX 仓库根目录开始执行。
+
 ```powershell
-git clone https://github.com/<your-gh-user>/xmake-repo.git
-cd xmake-repo
+$randxRoot = (Get-Location).Path
+$account = gh api user --jq .login
+Set-Location ..
+gh repo clone "$account/xmake-repo"
+Set-Location xmake-repo
 
 # 复制本仓库的 port 到 fork（标准目录结构 packages/r/randx/）
 New-Item -ItemType Directory -Force -Path packages/r/randx
-Copy-Item <randx-repo>/packaging/xmake-repo/packages/r/randx/xmake.lua packages/r/randx/xmake.lua
+Copy-Item "$randxRoot/packaging/xmake-repo/packages/r/randx/xmake.lua" packages/r/randx/xmake.lua
 ```
 
 ### 3. 本地验证
@@ -168,111 +176,84 @@ Copy-Item <randx-repo>/packaging/xmake-repo/packages/r/randx/xmake.lua packages/
 xrepo add-repo local-randx "$PWD"
 
 # 安装并触发 on_test
-xrepo install -y "local-randx@randx 1.5.0"
+$version = (Get-Content -Raw "$randxRoot/ports/randx/vcpkg.json" | ConvertFrom-Json).version
+xrepo install -y "local-randx@randx $version"
 
 # 用包依赖构建并运行两标准消费者
-cd <randx-repo>/examples/consumer_validation
-$env:RANDX_PACKAGE_VERSION = "1.5.0"
+Push-Location "$randxRoot/examples/consumer_validation"
+$env:RANDX_PACKAGE_VERSION = $version
 xmake build -y randx_consumer_cpp17 randx_consumer_cpp23
 xmake run randx_consumer_cpp17
 xmake run randx_consumer_cpp23
+Pop-Location
 ```
 
 ### 4. 提交 PR
 
 ```powershell
-git checkout -b update-randx-1.5.0
+git checkout -b "update-randx-$version"
 git add packages/r/randx/xmake.lua
-git commit -m "Update randx to 1.5.0"
-git push origin update-randx-1.5.0
+git commit -m "chore(randx): 登记 $version 版本"
+git push origin "update-randx-$version"
 ```
 
-在 GitHub 上向 `xmake-io/xmake-repo:master` 发起 PR。
+获得上游提交授权后，使用 `gh pr create --draft --repo xmake-io/xmake-repo` 提交到上游。
 
 ---
 
 ## 后续版本发布
 
-每次发布新版本时，从准备、验证到 registry 更新按以下顺序推进。发布 tag 与上游 PR 在取得相应授权后执行。
+### 1. 确认候选源码
 
-### 步骤 1：本地准备
+同步更新 `CMakeLists.txt`、根 `vcpkg.json`、`Doxyfile`、安装示例、变更记录和路线图。按[开发与验证](开发与验证.md)运行生成、功能、示例、序列和消费验证。将候选提交推送到主分支，等该提交的 CI、性能门禁和文档检查通过。已发布示例仍以主分支 overlay 登记的标签为准。
 
 ```powershell
-$version = Read-Host "版本号（不含 v）"
-
-# 更新 CMakeLists.txt、根 vcpkg.json、ports/randx/vcpkg.json 与 xmake.lua 中的版本。
-
-# 待发布内容准备完成且获授权后，再提交并推送 tag。
-git add CMakeLists.txt vcpkg.json ports/randx/ packaging/
-git commit -m "release: v$version"
-git tag "v$version"
+$version = (Get-Content -Raw vcpkg.json | ConvertFrom-Json).version
+$candidate = git rev-parse HEAD
 git push origin master
-git push origin "v$version"
+gh run list --commit $candidate
 ```
 
-### 步骤 2：等待 CI 验证
+### 2. 标记通过验收的提交
 
-在 GitHub Actions 页面用 `workflow_dispatch` 触发[打包验证](../.github/workflows/packaging-validation.yml)工作流（可指定 version 参数）：
-
-- **vcpkg-validate**（windows-latest）：用 overlay port 安装，通过 CMake 包配置构建并运行 C++17、C++23 消费者
-- **xrepo-validate**（ubuntu-24.04）：注册本地 xmake-repo，通过包依赖构建并运行 C++17、C++23 消费者
-
-两个 job 都通过后再准备对应 registry 更新。失败时先修复 port 或消费者验证问题；只有需要发布修订版本且获授权时才创建新 tag。
-
-### 步骤 3：计算新版本的 SHA 哈希
-
-vcpkg 需要 SHA512，xmake-repo 需要 SHA256：
+在取得发布授权并确认对应标签可用后，固定候选提交。保留已发布标签的指向。
 
 ```powershell
-# 等待 GitHub codeload 传播
-$tmp = "$env:TEMP\randx-v$version.tar.gz"
-Invoke-WebRequest "https://codeload.github.com/lidaixingchen/RandX/tar.gz/refs/tags/v$version" `
-    -OutFile $tmp -UseBasicParsing
-
-# 计算 SHA512（写入 ports/randx/portfile.cmake）
-(Get-FileHash $tmp -Algorithm SHA512).Hash.ToLower()
-
-# 计算 SHA256（写入 packaging/xmake-repo/packages/r/randx/xmake.lua）
-(Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
+git tag -a "v$version" $candidate -m "RandX $version"
+git push origin "refs/tags/v$version"
 ```
 
-### 步骤 4：向 vcpkg fork 提交版本更新 PR
+### 3. 登记归档与包配方
+
+从 GitHub 取得该标签的源码归档。vcpkg 和 xmake 要求在配方中登记这份归档的摘要。配方随后的提交位于主分支，使用者从主分支获取本地配方。
 
 ```powershell
-cd <vcpkg-fork>
-git pull origin master  # 同步上游
-
-# 更新 port
-Copy-Item -Recurse <randx-repo>/ports/randx/* ports/randx/
-
-# 生成新版本记录（追加到 versions/r-/randx.json + 更新 baseline.json）
-.\vcpkg.exe x-add-version randx
-
-git checkout -b "bump-randx-$version"
-git add ports/randx versions/r-/randx.json versions/baseline.json
-git commit -m "[randx] Update to $version"
-git push origin "bump-randx-$version"
+$archive = Join-Path $env:TEMP "randx-v$version.tar.gz"
+Invoke-WebRequest "https://codeload.github.com/lidaixingchen/RandX/tar.gz/refs/tags/v$version" -OutFile $archive
+(Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant()
+(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
-### 步骤 5：向 xmake-repo fork 提交版本更新 PR
+更新 `ports/randx/vcpkg.json` 的版本、`ports/randx/portfile.cmake` 的 SHA512 和 xmake 配方。将新版本的 `add_versions` 放在所有版本的首行，打包验证从第一条记录读取当前版本。版本登记模板供上游提交参考，实际 Git 树由对应 registry 的 `x-add-version` 生成。
+
+### 4. 验证包与发布版本
 
 ```powershell
-cd <xmake-repo-fork>
-git pull origin master
-
-# 仅更新 xmake.lua（新增 add_versions 行）
-Copy-Item <randx-repo>/packaging/xmake-repo/packages/r/randx/xmake.lua `
-         packages/r/randx/xmake.lua
-
-git checkout -b "bump-randx-$version"
-git add packages/r/randx/xmake.lua
-git commit -m "Update randx to $version"
-git push origin "bump-randx-$version"
+git add -- ports/randx packaging/
+git commit -m "chore(packaging): 登记 RandX $version 的发布归档"
+git push origin master
+gh workflow run packaging-validation.yml --ref master -f "version=$version"
+gh run list --commit (git rev-parse HEAD)
 ```
 
-### 步骤 6：更新 CHANGELOG
+通过 `gh run watch <运行编号> --exit-status` 核对主分支 CI 及两个打包任务。确认消费者从目标版本加载头文件，按变更记录准备中文发布说明，将功能、兼容性及迁移说明链接指向对应标签。
 
-在[变更记录](../CHANGELOG.md)顶部追加新版本小节，记录本次发布的变更。
+```powershell
+gh release create "v$version" --verify-tag --title "RandX $version" --notes-file build/发布说明.md --latest
+gh release view "v$version"
+```
+
+包管理器上游提交流程见本文的 [vcpkg](#发布到-vcpkg-官方-ports) 和 [xmake](#更新-xmake-repo-版本) 章节，按上游实际收录情况与提交授权单独处理。
 
 ---
 
@@ -298,11 +279,11 @@ git push origin "bump-randx-$version"
 
 ---
 
-## Checklist
+## 发布检查清单
 
 发布新版本时，逐项核对：
 
-- [ ] 4 处版本号已更新（CMakeLists / 根 vcpkg.json / ports/randx/vcpkg.json / xmake.lua）
+- [ ] 源码版本、Doxygen、安装示例和包配方已更新
 - [ ] ports/randx/portfile.cmake 的 SHA512 已更新
 - [ ] packaging/xmake-repo/packages/r/randx/xmake.lua 的 add_versions 已新增
 - [ ] CHANGELOG.md 已追加新版本小节
@@ -311,4 +292,5 @@ git push origin "bump-randx-$version"
 - [ ] xmake package dependency 下的 C++17、C++23 消费者通过
 - [ ] commit + tag 已推送
 - [ ] CI 工作流 Packaging Validation 全绿
-- [ ] 按当前上游登记状态创建或更新对应 registry PR
+- [ ] 正式 Release 的标签、发布说明和下载内容已核对
+- [ ] 渠道概览与上游收录状态一致
