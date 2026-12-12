@@ -11,6 +11,8 @@ on:
       - 'Doxyfile'
       - 'src/header_sources/**'
       - 'tools/generate_headers.py'
+      - 'tools/doxygen_links.py'
+      - 'tools/test_doxygen_links.py'
       - '.gitattributes'
       - '.github/workflows/docs.yml'
   pull_request:
@@ -23,6 +25,8 @@ on:
       - 'Doxyfile'
       - 'src/header_sources/**'
       - 'tools/generate_headers.py'
+      - 'tools/doxygen_links.py'
+      - 'tools/test_doxygen_links.py'
       - '.gitattributes'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
@@ -46,6 +50,9 @@ jobs:
 
       - name: Check generated headers
         run: python -X utf8 tools/generate_headers.py --check
+
+      - name: 验证文档链接处理
+        run: python -X utf8 -m unittest discover -s tools -p 'test_doxygen_links.py' -v
 
       - name: Cache Doxygen
         id: cache-doxygen
@@ -71,8 +78,11 @@ jobs:
           echo "提取到版本号: $VERSION"
           sed -i "s/^PROJECT_NUMBER.*/PROJECT_NUMBER = $VERSION/" Doxyfile
 
-      - name: Generate Docs
-        run: doxygen Doxyfile
+      - name: 生成文档并核对首页链接
+        run: |
+          printf '\n%s\n' 'FILTER_PATTERNS = *.md="python -X utf8 tools/doxygen_links.py"' >> Doxyfile
+          doxygen Doxyfile
+          python -X utf8 tools/doxygen_links.py README.md --check docs/api/html/index.html
 
       - name: Deploy to GitHub Pages
         if: github.event_name != 'pull_request'
