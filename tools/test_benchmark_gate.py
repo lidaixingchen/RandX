@@ -23,6 +23,7 @@ GATE_SCRIPT: Path = TOOLS_DIR / "benchmark_gate.py"
 BENCHMARK_NAME: str = "BM_Sample/range_size:1/request:1"
 DEFAULT_BENCHMARK_NAME: str = "BM_Default/range_size:1"
 OVERSIZED_JSON_INTEGER: int = 10**1000
+INVALID_UTF8: bytes = b"\xff"
 
 
 def policy_value() -> dict[str, Any]:
@@ -768,6 +769,59 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(report["groups"]["general"]["status"], "DATA_ERROR")
             self.assertEqual(report["exit_code"], 2)
             self.assertIn("exit_code=2", github_output.read_text(encoding="utf-8"))
+
+    def test_evaluate_command_retains_other_groups_after_invalid_utf8(self) -> None:
+        plan: dict[str, Any] = plan_run(policy_value(), run_context(), successful_query())
+        groups: dict[str, Any] = complete_groups(plan)
+        execution: dict[str, Any] = execution_record()
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary_path: Path = Path(temporary_directory)
+            plan_file: Path = temporary_path / "plan.json"
+            execution_file: Path = temporary_path / "execution.json"
+            groups_directory: Path = temporary_path / "groups"
+            output_file: Path = temporary_path / "report.json"
+            summary_file: Path = temporary_path / "summary.md"
+            github_output: Path = temporary_path / "github-output.txt"
+            plan_file.write_text(json.dumps(plan), encoding="utf-8")
+            execution_file.write_text(json.dumps(execution), encoding="utf-8")
+            for group_name, group_value in groups.items():
+                group_directory: Path = groups_directory / group_name
+                group_directory.mkdir(parents=True)
+                (group_directory / "group.json").write_text(json.dumps(group_value["metadata"]), encoding="utf-8")
+                for file_name, file_value in group_value["files"].items():
+                    result_path: Path = group_directory / file_name
+                    result_path.parent.mkdir(parents=True, exist_ok=True)
+                    result_path.write_text(json.dumps(file_value), encoding="utf-8")
+            (groups_directory / "general" / "group.json").write_bytes(INVALID_UTF8)
+
+            process: subprocess.CompletedProcess[str] = subprocess.run(
+                [
+                    sys.executable, str(GATE_SCRIPT), "evaluate",
+                    "--plan", str(plan_file), "--execution", str(execution_file),
+                    "--groups-dir", str(groups_directory), "--output", str(output_file),
+                    "--summary", str(summary_file), "--github-output", str(github_output),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+
+            report: dict[str, Any] = json.loads(output_file.read_text(encoding="utf-8"))
+            outputs: str = github_output.read_text(encoding="utf-8")
+
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue(report["report_ready"])
+        self.assertEqual(report["groups"]["general"]["status"], "DATA_ERROR")
+        self.assertIn("group.json", report["groups"]["general"]["errors"][0]["message"])
+        self.assertIn("UTF-8", report["groups"]["general"]["errors"][0]["message"])
+        self.assertEqual(report["groups"]["default_cpp17"]["status"], "PASS")
+        self.assertEqual(report["groups"]["sampling_cpp17"]["status"], "PASS")
+        self.assertEqual(report["groups"]["sampling_cpp23"]["status"], "PASS")
+        self.assertEqual(report["exit_code"], 2)
+        self.assertFalse(report["publish_baseline"])
+        self.assertIn("report_ready=true", outputs)
+        self.assertIn("exit_code=2", outputs)
 
     def test_plan_and_evaluate_file_adapters_write_report_and_literal_outputs(self) -> None:
         context: dict[str, Any] = run_context()

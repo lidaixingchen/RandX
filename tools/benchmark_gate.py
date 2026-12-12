@@ -1495,8 +1495,8 @@ def _load_group_files(groups_dir: Path, plan: Mapping[str, Any]) -> dict[str, An
             load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"group.json 缺失：{error}"})
         except OSError as error:
             load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"无法读取 group.json：{error}"})
-        except json.JSONDecodeError as error:
-            load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"group.json 不是有效 JSON：{error}"})
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"group.json 不是有效 UTF-8 JSON：{error}"})
 
         group_config: Any = policy_groups.get(group_name, {}) if _is_mapping(policy_groups) else {}
         kind: str = str(group_config.get("kind", "general")) if _is_mapping(group_config) else "general"
@@ -1522,8 +1522,8 @@ def _load_group_files(groups_dir: Path, plan: Mapping[str, Any]) -> dict[str, An
                 load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"{file_name} 缺失：{error}"})
             except OSError as error:
                 load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"无法读取 {file_name}：{error}"})
-            except json.JSONDecodeError as error:
-                load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 JSON：{error}"})
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 UTF-8 JSON：{error}"})
         if kind == "sampling" and _is_mapping(files.get("confirmation/metadata.json")):
             confirmation_cases: Any = files["confirmation/metadata.json"].get("cases")
             confirmation_repetitions: Any = group_config.get("confirmation_repetitions", 0) if _is_mapping(group_config) else 0
@@ -1537,8 +1537,8 @@ def _load_group_files(groups_dir: Path, plan: Mapping[str, Any]) -> dict[str, An
                             load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"{file_name} 缺失：{error}"})
                         except OSError as error:
                             load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"无法读取 {file_name}：{error}"})
-                        except json.JSONDecodeError as error:
-                            load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 JSON：{error}"})
+                        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                            load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 UTF-8 JSON：{error}"})
                 for variant in ("candidate", "baseline"):
                     file_name = f"confirmation/{variant}.json"
                     try:
@@ -1547,8 +1547,8 @@ def _load_group_files(groups_dir: Path, plan: Mapping[str, Any]) -> dict[str, An
                         load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"{file_name} 缺失：{error}"})
                     except OSError as error:
                         load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"无法读取 {file_name}：{error}"})
-                    except json.JSONDecodeError as error:
-                        load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 JSON：{error}"})
+                    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                        load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 UTF-8 JSON：{error}"})
             else:
                 for variant in ("candidate", "baseline"):
                     file_name = f"confirmation/{variant}.json"
@@ -1558,8 +1558,8 @@ def _load_group_files(groups_dir: Path, plan: Mapping[str, Any]) -> dict[str, An
                         load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"{file_name} 缺失：{error}"})
                     except OSError as error:
                         load_errors.append({"status": GateStatus.EXECUTION_ERROR.value, "message": f"无法读取 {file_name}：{error}"})
-                    except json.JSONDecodeError as error:
-                        load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 JSON：{error}"})
+                    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                        load_errors.append({"status": GateStatus.DATA_ERROR.value, "message": f"{file_name} 不是有效 UTF-8 JSON：{error}"})
         result[group_name] = {"metadata": metadata, "files": files, "load_errors": load_errors}
     return result
 
