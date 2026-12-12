@@ -12,6 +12,26 @@
 			[&engine]() -> auto& { return engine; });
 	}
 
+	namespace detail
+	{
+		template <class C>
+		using PortableIterator = decltype(range_access::Begin(std::declval<C&>()));
+
+		template <class C, class = void>
+		struct IsPortableShuffleRange : std::false_type {};
+
+		template <class C>
+		struct IsPortableShuffleRange<C, std::void_t<
+			decltype(range_access::End(std::declval<C&>())),
+			decltype(*std::declval<PortableIterator<C>&>())>>
+			: std::bool_constant<
+				is_random_access_iterator_v<PortableIterator<C>> &&
+				std::is_same_v<PortableIterator<C>, decltype(range_access::End(std::declval<C&>()))> &&
+				std::is_swappable_with_v<
+					decltype(*std::declval<PortableIterator<C>&>()),
+					decltype(*std::declval<PortableIterator<C>&>())>> {};
+	}
+
 	namespace portable
 	{
 		/// @brief 按固定整数映射在闭区间 [min, max] 内均匀抽取
@@ -26,12 +46,12 @@
 		/// @brief 按固定 Fisher–Yates 顺序打乱可交换元素的随机访问容器
 		template <class Engine, class Container,
 			std::enable_if_t<detail::IsPortableSamplingEngine<Engine> &&
-				detail::is_std_shuffleable_container_v<Container>, int> = 0>
+				detail::IsPortableShuffleRange<Container>::value, int> = 0>
 		inline void RandShuffle(Engine& engine, Container&& container)
 		{
-			using Iterator = decltype(std::begin(container));
-			const Iterator first = std::begin(container);
-			const auto size = std::distance(first, std::end(container));
+			using Iterator = detail::PortableIterator<Container>;
+			const Iterator first = detail::range_access::Begin(container);
+			const auto size = std::distance(first, detail::range_access::End(container));
 			detail::PortableShuffle(engine, first, size,
 				[](Iterator a, Iterator b) { std::iter_swap(a, b); });
 		}

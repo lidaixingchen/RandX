@@ -1,5 +1,17 @@
 	namespace detail
 	{
+		namespace range_access
+		{
+			using std::begin;
+			using std::end;
+
+			template <class Range>
+			auto Begin(Range& range) -> decltype(begin(range)) { return begin(range); }
+
+			template <class Range>
+			auto End(Range& range) -> decltype(end(range)) { return end(range); }
+		}
+
 		// 字符类型检测（char/wchar_t/char16_t/char32_t，C++20+ 追加 char8_t）
 		template <class T>
 		struct is_character : std::bool_constant<

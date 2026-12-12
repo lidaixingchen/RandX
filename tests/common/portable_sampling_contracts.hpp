@@ -26,6 +26,22 @@ namespace RandXTest::PortableSamplingFixtures
 	constexpr std::uint64_t kWordMax = (std::numeric_limits<std::uint64_t>::max)();
 	constexpr std::uint64_t kWord32Max = (std::numeric_limits<std::uint32_t>::max)();
 
+	struct StationaryItem
+	{
+		explicit StationaryItem(int value) : value(value) {}
+		StationaryItem(const StationaryItem&) = delete;
+		StationaryItem& operator=(const StationaryItem&) = delete;
+		StationaryItem(StationaryItem&&) = delete;
+		StationaryItem& operator=(StationaryItem&&) = delete;
+
+		friend void swap(StationaryItem& left, StationaryItem& right) noexcept
+		{
+			std::swap(left.value, right.value);
+		}
+
+		int value;
+	};
+
 	template <std::uint64_t Maximum, std::size_t N>
 	struct ScriptedEngine
 	{
@@ -75,6 +91,7 @@ namespace RandXTest::PortableSamplingFixtures
 #endif
 	static_assert(CanShuffle<std::mt19937, int[kSmallPopulation]>);
 	static_assert(CanShuffle<std::mt19937, std::vector<bool>>);
+	static_assert(CanShuffle<std::mt19937, std::array<StationaryItem, 2>>);
 	static_assert(!CanShuffle<std::mt19937, const std::vector<int>>);
 	static_assert(!CanShuffle<std::mt19937, std::list<int>>);
 	static_assert(!CanShuffle<std::minstd_rand, std::vector<int>>);
@@ -232,6 +249,11 @@ TEST_SUITE("公共/基础/抽样")
 				== ReferenceIndices(reference, kSmallPopulation, count));
 			CHECK(actual == reference);
 		}
+		ScriptedEngine<kWordMax, kSparseSampleCount> sparse({6, 7, 6});
+		const std::vector<std::size_t> movedTail{6, 0, 7};
+		CHECK(RandX::portable::RandSampleIndices(sparse, kSmallPopulation, kSparseSampleCount) == movedTail);
+		CHECK(sparse.calls == kSparseSampleCount);
+
 		const auto largestPopulation = (std::numeric_limits<std::size_t>::max)();
 		CheckIndices(RandX::portable::RandSampleIndices(actual, largestPopulation, kLargeSampleCount),
 			largestPopulation, kLargeSampleCount);
@@ -257,6 +279,15 @@ TEST_SUITE("公共/基础/抽样")
 		RandX::portable::RandShuffle(swaps, flags);
 		CHECK((flags == std::vector<bool>{false, true, false}));
 		CHECK(swaps.calls == 2);
+
+		constexpr int firstValue = 12;
+		constexpr int secondValue = 27;
+		std::array<StationaryItem, 2> items{StationaryItem{firstValue}, StationaryItem{secondValue}};
+		ScriptedEngine<kWordMax, 1> exchange({0});
+		RandX::portable::RandShuffle(exchange, items);
+		CHECK(items.front().value == secondValue);
+		CHECK(items.back().value == firstValue);
+		CHECK(exchange.calls == 1);
 	}
 }
 
