@@ -3,5 +3,5 @@
   "commit": "82f4facf15fba871c3820d3c3b394804b7c4c870",
   "tool_source": "tools/RNG_test.cpp",
   "binary_name": "RNG_test",
-  "version": "0.95"
+  "version": "0.96"
 }
