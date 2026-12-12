@@ -79,6 +79,7 @@
 # include <array>
 # include <cmath>
 # include <limits>
+# include <optional>
 # include <type_traits>
 # include <random>
 # include <algorithm>

@@ -37,6 +37,14 @@
 		}
 
 		[[nodiscard]]
+		constexpr std::optional<std::uint64_t> next_id() const noexcept
+		{
+			if (exhausted_)
+				return std::nullopt;
+			return nextId_;
+		}
+
+		[[nodiscard]]
 		constexpr bool exhausted() const noexcept
 		{
 			return exhausted_;

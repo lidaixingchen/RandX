@@ -656,7 +656,9 @@ MakeStreamEngine(std::uint64_t streamId, std::uint64_t seed = DefaultSeed);
 
 ### StreamSequence
 
-`RandX::StreamSequence<Engine> streams(seed, firstId)` 按递增编号依次交付独立引擎。两个参数的默认值分别为 `DefaultSeed` 和零。与 `MakeStreamEngine` 的三种内置流引擎共用相同的编号映射和调用预算。交付最大编号后，`streams.exhausted()` 为真，再次调用 `streams.next()` 抛出 `std::overflow_error`。详见[连续随机流](连续随机流.md)。
+`RandX::StreamSequence<Engine> streams(seed, firstId)` 按递增编号依次交付独立引擎。两个参数的默认值分别为 `DefaultSeed` 和零。与 `MakeStreamEngine` 的三种内置流引擎共用相同的编号映射和调用预算。
+
+`streams.next_id()` 只读查询下一编号，返回 `std::optional<std::uint64_t>`。保存引擎类型、种子和该编号即可恢复后续分配。交付最大编号后，`streams.next_id()` 返回 `std::nullopt`，`streams.exhausted()` 为真，再次调用 `streams.next()` 抛出 `std::overflow_error`。恢复已分配任务时还需保存各自的引擎状态、分布缓存和任务进度。详见[连续随机流](连续随机流.md)。
 
 ### Reseed / ReseedRandom
 

@@ -91,6 +91,7 @@
 # include <cstdint>
 # include <array>
 # include <limits>
+# include <optional>
 # include <concepts>
 # include <random>
 # include <algorithm>

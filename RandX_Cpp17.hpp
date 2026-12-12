@@ -79,6 +79,7 @@
 # include <array>
 # include <cmath>
 # include <limits>
+# include <optional>
 # include <type_traits>
 # include <random>
 # include <algorithm>
@@ -1527,7 +1528,7 @@ namespace RandX
 		struct HasStreamSeedConstructor : std::false_type {};
 		template <class Engine>
 		struct HasStreamSeedConstructor<Engine,
-			std::void_t<decltype(Engine{ std::declval<std::uint64_t>() })>> : std::true_type {};
+			std::void_t<decltype(Engine{ std::declval<std::uint64_t&>() })>> : std::true_type {};
 
 		template <class Engine>
 		struct HasStreamReturnConstruction : std::bool_constant<
@@ -2327,6 +2328,14 @@ namespace detail
 				current_.jump();
 			}
 			return result;
+		}
+
+		[[nodiscard]]
+		constexpr std::optional<std::uint64_t> next_id() const noexcept
+		{
+			if (exhausted_)
+				return std::nullopt;
+			return nextId_;
 		}
 
 		[[nodiscard]]

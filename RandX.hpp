@@ -91,6 +91,7 @@
 # include <cstdint>
 # include <array>
 # include <limits>
+# include <optional>
 # include <concepts>
 # include <random>
 # include <algorithm>
@@ -5962,6 +5963,14 @@ namespace detail
 				current_.jump();
 			}
 			return result;
+		}
+
+		[[nodiscard]]
+		constexpr std::optional<std::uint64_t> next_id() const noexcept
+		{
+			if (exhausted_)
+				return std::nullopt;
+			return nextId_;
 		}
 
 		[[nodiscard]]

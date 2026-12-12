@@ -62,7 +62,7 @@
 
 - 支持跳跃的引擎提供 `jump()` / `longJump()` 与 `MakeStreamEngine` 多流接口；流间隔及每流消耗预算取决于引擎
 - PRNG 提供 `serialize()` / `deserialize()`；数组状态引擎另提供 `operator<<` / `operator>>`
-- [`StreamSequence`](docs/连续随机流.md) 按连续编号分配独立引擎，支持跨分段进位和编号耗尽检测
+- [`StreamSequence`](docs/连续随机流.md) 按连续编号分配独立引擎，支持跨分段进位和编号耗尽检测。保存种子和 `next_id()` 的结果即可恢复分配进度
 - [`SaveState` 与 `RestoreState`](docs/状态快照.md) 以带引擎名和版本的文本保存与恢复状态
 - `discard(n)` 跳过指定数量的引擎输出
 

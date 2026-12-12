@@ -18,7 +18,7 @@
 		struct HasStreamSeedConstructor : std::false_type {};
 		template <class Engine>
 		struct HasStreamSeedConstructor<Engine,
-			std::void_t<decltype(Engine{ std::declval<std::uint64_t>() })>> : std::true_type {};
+			std::void_t<decltype(Engine{ std::declval<std::uint64_t&>() })>> : std::true_type {};
 
 		template <class Engine>
 		struct HasStreamReturnConstruction : std::bool_constant<
