@@ -22,3 +22,5 @@
 // @randx-include distributions/statistical.inc
 
 // @randx-include convenience/bits_and_uuid.inc
+
+// @randx-include sampling/indices.inc

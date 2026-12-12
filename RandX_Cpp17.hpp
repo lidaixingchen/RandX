@@ -85,6 +85,8 @@
 # include <cassert>
 # include <string>
 # include <string_view>
+# include <numeric>
+# include <unordered_map>
 # include <memory>
 # include <utility>
 # include <charconv>
@@ -5617,6 +5619,206 @@ namespace detail
 	inline std::string RandUUID()
 	{
 		return RandUUID(DefaultEngine());
+	}
+
+	namespace detail
+	{
+		inline std::vector<std::size_t> MakeIndexPopulation(std::size_t size)
+		{
+			std::vector<std::size_t> indices(size);
+			std::iota(indices.begin(), indices.end(), std::size_t{0});
+			return indices;
+		}
+
+		template <class GetEngine, class Draw>
+		std::vector<std::size_t> SampleIndexPopulation(
+			std::size_t populationSize, std::size_t count, GetEngine getEngine, Draw draw)
+		{
+			if (count == 0 || populationSize == 0)
+				return {};
+			if (count >= populationSize)
+				return MakeIndexPopulation(populationSize);
+
+			std::vector<std::size_t> result;
+			result.reserve(count);
+			auto& engine = getEngine();
+
+			if (populationSize - count <= count)
+			{
+				auto indices = MakeIndexPopulation(populationSize);
+				for (auto remaining = populationSize; result.size() < count; --remaining)
+				{
+					const auto selected = draw(engine, remaining - 1);
+					result.push_back(indices[selected]);
+					indices[selected] = indices[remaining - 1];
+				}
+			}
+			else
+			{
+				// 虚拟索引数组只存储被移动且仍可抽取的位置。
+				std::unordered_map<std::size_t, std::size_t> moved;
+				moved.reserve(count);
+				for (auto remaining = populationSize; result.size() < count; --remaining)
+				{
+					const auto tail = remaining - 1;
+					const auto selected = draw(engine, tail);
+					const auto entry = moved.find(selected);
+					result.push_back(entry == moved.end() ? selected : entry->second);
+
+					const auto last = moved.find(tail);
+					const auto replacement = last == moved.end() ? tail : last->second;
+					if (last != moved.end())
+						moved.erase(last);
+					if (selected != tail)
+						moved.insert_or_assign(selected, replacement);
+				}
+			}
+			return result;
+		}
+
+		template <class GetEngine>
+		std::vector<std::size_t> SampleOrdinaryIndexPopulation(
+			std::size_t populationSize, std::size_t count, GetEngine getEngine)
+		{
+			return SampleIndexPopulation(populationSize, count, getEngine,
+				[](auto& engine, std::size_t upper)
+				{
+					std::uniform_int_distribution<std::uint64_t> dist(0, upper);
+					return static_cast<std::size_t>(dist(engine));
+				});
+		}
+	}
+
+	/// @brief 从 [0, populationSize) 无放回抽取索引，使用当前线程默认引擎
+	/// @return 部分抽取按选中顺序返回，全量抽取按索引升序返回
+	[[nodiscard]]
+	inline std::vector<std::size_t> RandSampleIndices(std::size_t populationSize, std::size_t count)
+	{
+		return detail::SampleOrdinaryIndexPopulation(populationSize, count,
+			[]() -> auto& { return DefaultEngine(); });
+	}
+	namespace detail
+	{
+		template <class Engine>
+		inline constexpr bool IsPortableSamplingEngine = []
+		{
+			using Source = std::remove_reference_t<Engine>;
+			if constexpr (is_random_engine_v<Source>)
+				return (Source::min)() == 0 &&
+					((Source::max)() == (std::numeric_limits<std::uint32_t>::max)() ||
+					 (Source::max)() == (std::numeric_limits<std::uint64_t>::max)());
+			else
+				return false;
+		}();
+
+		template <class T>
+		inline constexpr bool IsPortableInteger = std::is_integral_v<T> &&
+			!std::is_same_v<std::remove_cv_t<T>, bool> &&
+			std::numeric_limits<T>::digits + std::is_signed_v<T> <=
+				std::numeric_limits<std::uint64_t>::digits;
+
+		template <class Engine>
+		std::uint64_t PortableIndex(Engine& engine, std::uint64_t upper)
+		{
+			if (upper == 0)
+				return 0;
+			const std::uint64_t width = upper + 1;
+			if (width == 0)
+				return Generate64Bits(engine);
+
+			// 舍去低端不足一个完整余数周期的值。
+			const auto threshold = (std::uint64_t{0} - width) % width;
+			std::uint64_t word;
+			do
+				word = Generate64Bits(engine);
+			while (word < threshold);
+			return word % width;
+		}
+
+		template <class T, class Engine>
+		T PortableInteger(Engine& engine, T min, T max)
+		{
+			if (min > max)
+				throw std::invalid_argument("portable::RandInt: min > max");
+			const auto lo = static_cast<std::uint64_t>(min);
+			const auto offset = PortableIndex(engine, static_cast<std::uint64_t>(max) - lo);
+
+			if constexpr (std::is_signed_v<T>)
+			{
+				if (min < 0)
+				{
+					// 在零点拆开映射，保证转换到有符号类型的值可表示。
+					const auto distanceToZero = std::uint64_t{0} - lo;
+					if (offset >= distanceToZero)
+						return static_cast<T>(offset - distanceToZero);
+				}
+				return static_cast<T>(min + static_cast<T>(offset));
+			}
+			else
+				return static_cast<T>(lo + offset);
+		}
+
+		template <class Engine, class Iterator, class Diff, class Swap>
+		void PortableShuffle(Engine& engine, Iterator first, Diff size, Swap swap)
+		{
+			for (auto remaining = size; remaining > 1; --remaining)
+			{
+				const auto tail = remaining - 1;
+				const auto selected = PortableIndex(engine, static_cast<std::uint64_t>(tail));
+				swap(first + tail, first + static_cast<Diff>(selected));
+			}
+		}
+	}
+
+	/// @brief 从 [0, populationSize) 无放回抽取索引，使用指定引擎
+	/// @return 部分抽取按选中顺序返回，全量抽取按索引升序返回
+	template <class Engine, std::enable_if_t<detail::is_random_engine_v<Engine>, int> = 0>
+	[[nodiscard]]
+	inline std::vector<std::size_t> RandSampleIndices(
+		Engine& engine, std::size_t populationSize, std::size_t count)
+	{
+		return detail::SampleOrdinaryIndexPopulation(populationSize, count,
+			[&engine]() -> auto& { return engine; });
+	}
+
+	namespace portable
+	{
+		/// @brief 按固定整数映射在闭区间 [min, max] 内均匀抽取
+		template <class T, class Engine,
+			std::enable_if_t<detail::IsPortableInteger<T> && detail::IsPortableSamplingEngine<Engine>, int> = 0>
+		[[nodiscard]]
+		inline T RandInt(Engine& engine, T min, T max)
+		{
+			return detail::PortableInteger(engine, min, max);
+		}
+
+		/// @brief 按固定 Fisher–Yates 顺序打乱可交换元素的随机访问容器
+		template <class Engine, class Container,
+			std::enable_if_t<detail::IsPortableSamplingEngine<Engine> &&
+				detail::is_std_shuffleable_container_v<Container>, int> = 0>
+		inline void RandShuffle(Engine& engine, Container&& container)
+		{
+			using Iterator = decltype(std::begin(container));
+			const Iterator first = std::begin(container);
+			const auto size = std::distance(first, std::end(container));
+			detail::PortableShuffle(engine, first, size,
+				[](Iterator a, Iterator b) { std::iter_swap(a, b); });
+		}
+
+		/// @brief 按固定顺序从 [0, populationSize) 无放回抽取索引
+		template <class Engine,
+			std::enable_if_t<detail::IsPortableSamplingEngine<Engine>, int> = 0>
+		[[nodiscard]]
+		inline std::vector<std::size_t> RandSampleIndices(
+			Engine& engine, std::size_t populationSize, std::size_t count)
+		{
+			return detail::SampleIndexPopulation(populationSize, count,
+				[&engine]() -> auto& { return engine; },
+				[](auto& rng, std::size_t upper)
+				{
+					return static_cast<std::size_t>(detail::PortableIndex(rng, upper));
+				});
+		}
 	}
 
 	////////////////////////////////////////////////////////////////

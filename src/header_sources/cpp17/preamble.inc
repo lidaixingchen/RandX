@@ -85,6 +85,8 @@
 # include <cassert>
 # include <string>
 # include <string_view>
+# include <numeric>
+# include <unordered_map>
 # include <memory>
 # include <utility>
 # include <charconv>

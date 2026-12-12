@@ -281,6 +281,10 @@ RandSample(Engine& engine, It first, It last, std::iter_difference_t<It> n);
 
 迭代器代理转换为仅可复制的元素值时，抽样内核在插入期间绑定为 `const T&`，由复制构造写入结果。该路径适用于单元素、全量、稀疏、位图、稠密及输入蓄水池；普通可移动元素保留转发插入。MSVC STL 的独立 vector 复制增长限制同样适用于此类代理，测试清单明确显示对应的条件运行用例。
 
+### RandSampleIndices
+
+`RandSampleIndices([engine,] populationSize, count)` 从 `[0, populationSize)` 无放回抽取，返回类型为 `std::vector<std::size_t>`。部分抽取按选中顺序返回，额外空间随请求数量增长。零请求或空总体返回空结果，达到总体数量时按升序返回全部下标，均不消耗引擎输出。例子见[索引抽样与确定性采样](确定性采样.md)。
+
 ### RandWeightedSampleIndices
 
 `RandWeightedSampleIndices([engine,] weights, count)` 按剩余权重比例无放回抽取，返回升序排列的 `std::vector<std::size_t>` 原位置索引。请求为零时直接返回。正请求要求所有权重为有限非负值，且正权重位置数至少为 `count`，否则抛 `std::invalid_argument`。选择全部正项时不消耗引擎。部分抽取每个正项使用一个 64 位随机字，极小概率受量化精度限制。详见[带权索引抽样](带权索引抽样.md)。
@@ -336,6 +340,16 @@ template <std::integral T = int, class Engine>
 ```
 
 ---
+
+## 跨标准库确定性采样
+
+在相同的完整 32 位或 64 位原始随机字序列和相同参数下，`RandX::portable` 固定区间映射、拒绝重试与置换顺序。所有调用显式传入引擎。详见[算法和固定向量](确定性采样.md)。
+
+| 接口 | 用法 |
+| --- | --- |
+| `portable::RandInt(engine, min, max)` | 至多 64 位的整数闭区间，排除布尔类型。相等时原样返回，逆序抛出 `std::invalid_argument`，两者均不消耗引擎。 |
+| `portable::RandShuffle(engine, container)` | 原地洗牌，要求可交换的随机访问元素。 |
+| `portable::RandSampleIndices(engine, populationSize, count)` | 位置抽样和全量语义与普通索引接口一致，使用固定区间映射。 |
 
 ## Ranges 风格（仅 C++23）
 
