@@ -17,6 +17,7 @@ PROJECT_ROOT: Path = SCRIPT_PATH.parent.parent
 CONFIG_PATH: Path = PROJECT_ROOT / "src" / "header_sources" / "targets.json"
 SOURCE_ROOT: Path = CONFIG_PATH.parent
 TEXT_ENCODING: str = "utf-8"
+HEADER_ENCODING: str = "utf-8-sig"
 LINE_ENDING: str = "\n"
 INCLUDE_MARKER: str = "// @randx-include"
 INCLUDE_PATTERN: re.Pattern[str] = re.compile(
@@ -65,6 +66,11 @@ class GeneratedTarget:
     target: Target
     content: str
     mappings: tuple[MappingSpan, ...]
+
+    @property
+    def header_bytes(self) -> bytes:
+        """仅分发头文件携带 UTF-8 签名，供编译器识别源码编码。"""
+        return self.content.encode(HEADER_ENCODING)
 
 
 def _display_chain(paths: Sequence[str]) -> str:
@@ -359,7 +365,7 @@ def _check_target(result: GeneratedTarget, output_path: Path) -> str | None:
     except OSError as error:
         raise GenerationError(f"无法读取生成结果：{result.target.output}") from error
 
-    expected: bytes = result.content.encode(TEXT_ENCODING)
+    expected: bytes = result.header_bytes
     if actual == expected:
         return None
 
@@ -439,7 +445,7 @@ def run_cli(arguments: Sequence[str] | None = None, config_path: Path = CONFIG_P
             output_path: Path = output_root / result.target.output
             if _write_if_changed(
                 output_path,
-                result.content.encode(TEXT_ENCODING),
+                result.header_bytes,
                 result.target.output,
             ):
                 changed_outputs.append(result.target.output)

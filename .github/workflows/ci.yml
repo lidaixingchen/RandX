@@ -611,6 +611,14 @@ jobs:
         with:
           python-version: '3.12'
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1
+      - name: 以 MSVC 默认编码验证 C++17 独立头文件
+        if: matrix.std == 'c++17'
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /Zs /we4819 /I. /DRANDX_CONSUMER_STANDARD_17=1 examples/consumer_validation/consumer.cpp
+      - name: 以 MSVC 默认编码验证 C++23 独立头文件
+        if: matrix.std == 'c++23'
+        shell: cmd
+        run: cl /nologo /std:c++23preview /EHsc /Zs /we4819 /I. /DRANDX_CONSUMER_STANDARD_23=1 examples/consumer_validation/consumer.cpp
       - name: Build (C++23 with doctest)
         if: matrix.std == 'c++23'
         shell: cmd

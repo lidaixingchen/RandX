@@ -161,7 +161,7 @@ def run_diagnostic(
 
     header_name: str = Path(result.target.output).name
     header_path: Path = generated_directory / header_name
-    header_path.write_bytes(result.content.encode(TEXT_ENCODING))
+    header_path.write_bytes(result.header_bytes)
     translation_unit: Path = generated_directory / f"{result.target.name}.cpp"
     translation_unit.write_text(f'#include "{header_name}"\n', encoding=TEXT_ENCODING)
     command: list[str] = [
@@ -232,7 +232,7 @@ def run_maintenance_check(compiler: str, artifact_directory: Path) -> None:
         generate_headers.generate_targets(config_copy)
     )
     original_bytes: dict[str, bytes] = {
-        result.target.name: result.content.encode(TEXT_ENCODING)
+        result.target.name: result.header_bytes
         for result in original_results
     }
     body_copy: Path = source_copy / "common" / "distributions" / "geometric_body.inc"
@@ -313,7 +313,7 @@ def run_maintenance_check(compiler: str, artifact_directory: Path) -> None:
     restored_directory.mkdir()
     for result in restored_results:
         before: bytes | None = original_bytes.get(result.target.name)
-        after: bytes = result.content.encode(TEXT_ENCODING)
+        after: bytes = result.header_bytes
         if before is None or after != before:
             raise MaintenanceCheckError(
                 f"恢复后的 {result.target.output} 与演练前生成字节不一致"

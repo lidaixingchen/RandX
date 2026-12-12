@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 import shutil
 import subprocess
@@ -313,6 +314,23 @@ class GenerateHeadersTests(unittest.TestCase):
         self.assertEqual(status, 0, diagnostic)
         self.assertEqual(output_path.stat().st_mtime_ns, original_mtime)
 
+    def test_header_encoding_and_first_line_mapping(self) -> None:
+        """发布头文件以单个 UTF-8 签名开头，映射仍从首行计数。"""
+        self.write_targets(self.default_targets())
+        content: str = "// 中文\n"
+        self.write_source("cpp23/header.inc", content)
+        map_directory: Path = self.project_root / "maps"
+        status, _, diagnostic = self.call_cli(["--write", "--map-dir", str(map_directory)])
+        self.assertEqual(status, 0, diagnostic)
+        output_path: Path = self.project_root / "RandX.hpp"
+        self.assertEqual(output_path.read_bytes(), codecs.BOM_UTF8 + content.encode("utf-8"))
+        self.assertFalse((map_directory / "cpp23.json").read_bytes().startswith(codecs.BOM_UTF8))
+
+        output_path.write_bytes(content.encode("utf-8"))
+        status, _, diagnostic = self.call_cli(["--check"])
+        self.assertEqual(status, 1)
+        self.assertIn("来源 cpp23/header.inc:1", diagnostic)
+
     def test_check_compares_bytes_and_does_not_rewrite_mismatch(self) -> None:
         """检查报告首处差异，并保持已经存在的错误字节。"""
         self.write_targets(self.default_targets())
@@ -323,7 +341,7 @@ class GenerateHeadersTests(unittest.TestCase):
         status, _, diagnostic = self.call_cli(["--check"])
         self.assertEqual(status, 0, diagnostic)
         output_path: Path = self.project_root / "RandX.hpp"
-        output_path.write_bytes(b"changed\n")
+        output_path.write_bytes(codecs.BOM_UTF8 + b"changed\n")
         changed_bytes: bytes = output_path.read_bytes()
         status, _, diagnostic = self.call_cli(["--check"])
 
@@ -343,7 +361,7 @@ class GenerateHeadersTests(unittest.TestCase):
         output_directory: Path = self.project_root / "out"
         status, _, diagnostic = self.call_cli(["--output-dir", str(output_directory)])
         self.assertEqual(status, 0, diagnostic)
-        self.assertEqual((output_directory / "RandX.hpp").read_bytes(), b"content\n")
+        self.assertEqual((output_directory / "RandX.hpp").read_bytes(), codecs.BOM_UTF8 + b"content\n")
         self.assertFalse((self.project_root / "RandX.hpp").exists())
 
     def test_map_only_writes_maps_without_header_outputs(self) -> None:
@@ -379,7 +397,7 @@ class GenerateHeadersTests(unittest.TestCase):
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.project_root / "RandX.hpp").read_bytes(), b"from-script\n")
+        self.assertEqual((self.project_root / "RandX.hpp").read_bytes(), codecs.BOM_UTF8 + b"from-script\n")
         self.assertNotIn(str(self.project_root), completed.stdout + completed.stderr)
 
     def test_check_missing_output_only_writes_explicit_maps(self) -> None:
