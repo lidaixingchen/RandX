@@ -32,11 +32,7 @@
 			return count == 0 ? x : ((x << count) | (x >> (32 - count)));
 		}
 
-// @randx-include ../common/engines/is_all_zero_definition.inc
-
-// @randx-include ../common/engines/is_all_zero_02_definition.inc
-
-// @randx-include ../common/engines/is_valid_state_definition.inc
+// @randx-include ../common/engines/state_validation.inc
 
 // @randx-include ../common/engines/engine_state_policy_definition.inc
 
@@ -161,15 +157,7 @@
 
 			// --- 公共接口 ---
 
-// @randx-include ../common/engines/engine_base_min_definition.inc
-
-// @randx-include ../common/engines/engine_base_max_definition.inc
-
-// @randx-include ../common/engines/engine_base_discard_definition.inc
-
-// @randx-include ../common/engines/engine_base_serialize_definition.inc
-
-// @randx-include ../common/engines/engine_base_deserialize_definition.inc
+// @randx-include ../common/engines/engine_base_operations.inc
 
 			// C++17: 手写比较运算符
 			friend bool operator==(const EngineBase& lhs, const EngineBase& rhs) noexcept

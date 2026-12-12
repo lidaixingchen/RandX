@@ -79,7 +79,7 @@ def validate_geometric_declaration(
     source_root: Path,
 ) -> tuple[int, int, str, int, int]:
     """验证指定引擎重载完整声明的正向与反向映射。"""
-    source: str = f"{result.target.name}/convenience.inc"
+    source: str = f"{result.target.name}/distributions/statistical.inc"
     source_lines: list[str] = read_source_lines(source_root, source)
     signature_lines: list[int] = [
         line_number

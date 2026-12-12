@@ -29,11 +29,7 @@
 		}
 
 		// 检测状态数组是否全零（全零是 xoshiro/xoroshiro 的吸收态）
-// @randx-include ../common/engines/is_all_zero_definition.inc
-
-// @randx-include ../common/engines/is_all_zero_02_definition.inc
-
-// @randx-include ../common/engines/is_valid_state_definition.inc
+// @randx-include ../common/engines/state_validation.inc
 
 // @randx-include ../common/engines/engine_state_policy_definition.inc
 
@@ -139,15 +135,7 @@
 
 			// --- 公共接口 ---
 
-// @randx-include ../common/engines/engine_base_min_definition.inc
-
-// @randx-include ../common/engines/engine_base_max_definition.inc
-
-// @randx-include ../common/engines/engine_base_discard_definition.inc
-
-// @randx-include ../common/engines/engine_base_serialize_definition.inc
-
-// @randx-include ../common/engines/engine_base_deserialize_definition.inc
+// @randx-include ../common/engines/engine_base_operations.inc
 
 			// C++23: defaulted 三路比较（保留 ==, !=, <, >, <=, >= 全套）
 			friend auto operator<=>(const EngineBase&, const EngineBase&) = default;

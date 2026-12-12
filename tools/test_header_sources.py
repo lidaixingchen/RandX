@@ -168,35 +168,35 @@ class HeaderSourceMappingTests(unittest.TestCase):
             self.assertTrue(common_sources <= used_sources, name)
 
     def test_geometric_declaration_and_complete_body_map_both_ways(self) -> None:
-        """指定引擎声明归属各自便利 API 源码，完整正文共享且可反查。"""
+        """指定引擎声明归属各自分布来源，完整正文共享且可反查。"""
         self.assertEqual(set(RESULTS_BY_NAME), {"cpp17", "cpp23"})
         geometric_body_lines: list[str] = read_source_lines(GEOMETRIC_BODY_SOURCE)
         mapped_body_signatures: dict[str, tuple[tuple[str, int, int], ...]] = {}
 
         for target_name in ("cpp17", "cpp23"):
             result: generate_headers.GeneratedTarget = RESULTS_BY_NAME[target_name]
-            convenience_source: str = f"{target_name}/convenience.inc"
-            convenience_lines: list[str] = read_source_lines(convenience_source)
+            distribution_source: str = f"{target_name}/distributions/statistical.inc"
+            distribution_lines: list[str] = read_source_lines(distribution_source)
             declaration_start: int
             declaration_end: int
             declaration_lines: list[str]
             declaration_start, declaration_end, declaration_lines = geometric_declaration(
-                convenience_lines
+                distribution_lines
             )
             declaration_text: str = "\n".join(declaration_lines)
-            self.assertIn(declaration_text, "\n".join(convenience_lines))
+            self.assertIn(declaration_text, "\n".join(distribution_lines))
             generated_lines: list[str] = result.content.splitlines()
             mapped_declaration_target_lines: list[int] = []
 
             for source_line in range(declaration_start, declaration_end + 1):
-                target_line: int = mapped_target_line(result, convenience_source, source_line)
+                target_line: int = mapped_target_line(result, distribution_source, source_line)
                 self.assertEqual(
                     mapped_source_line(result, target_line),
-                    (convenience_source, source_line),
+                    (distribution_source, source_line),
                 )
                 self.assertEqual(
                     generated_lines[target_line - 1],
-                    convenience_lines[source_line - 1],
+                    distribution_lines[source_line - 1],
                 )
                 mapped_declaration_target_lines.append(target_line)
 

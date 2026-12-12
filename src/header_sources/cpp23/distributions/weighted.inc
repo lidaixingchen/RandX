@@ -1,0 +1,38 @@
+	namespace detail
+	{
+		// @randx-include ../../common/distributions/prepared_weights.inc
+	}
+
+	/// @brief 按权重随机选取索引
+	/// @param weights 权重容器（元素为数值类型）
+	/// @return 按权重概率选中的索引值
+	template <class WeightContainer>
+	[[nodiscard]]
+	inline typename WeightContainer::size_type RandWeighted(const WeightContainer& weights)
+	// @randx-include ../../common/distributions/rand_weighted_01_body.inc
+
+	/// @brief 按权重随机选取索引（指定引擎重载）
+	/// @param engine 自定义随机数引擎
+	/// @param weights 权重容器（元素为数值类型）
+	/// @return 按权重概率选中的索引值
+	template <detail::RandomEngine Engine, class WeightContainer>
+	[[nodiscard]]
+	inline typename WeightContainer::size_type RandWeighted(Engine& engine, const WeightContainer& weights)
+	// @randx-include ../../common/distributions/rand_weighted_02_body.inc
+
+	/// @brief 按预构建权重分布随机选取索引；支持分布对象复用，查找复杂度取决于标准库实现
+	/// @param dist 预构建的 std::discrete_distribution 对象
+	/// @return 按权重概率选中的索引值
+	template <class IntType>
+	[[nodiscard]]
+	inline IntType RandWeighted(std::discrete_distribution<IntType>& dist)
+	// @randx-include ../../common/distributions/rand_weighted_03_body.inc
+
+	/// @brief 按预构建权重分布随机选取索引（指定引擎）；支持分布对象复用，查找复杂度取决于标准库实现
+	/// @param engine 自定义随机数引擎
+	/// @param dist 预构建的 std::discrete_distribution 对象
+	/// @return 按权重概率选中的索引值
+	template <detail::RandomEngine Engine, class IntType>
+	[[nodiscard]]
+	inline IntType RandWeighted(Engine& engine, std::discrete_distribution<IntType>& dist)
+	// @randx-include ../../common/distributions/rand_weighted_04_body.inc
