@@ -29,6 +29,54 @@ struct VoidEmptyWeights : std::array<int, DenseWeights.size()>
     void empty() const {}
 };
 
+struct WeightSentinel
+{
+    const int* last{};
+
+    friend bool operator==(const int* it, WeightSentinel end) { return it == end.last; }
+    friend bool operator==(WeightSentinel end, const int* it) { return it == end; }
+    friend bool operator!=(const int* it, WeightSentinel end) { return !(it == end); }
+    friend bool operator!=(WeightSentinel end, const int* it) { return !(end == it); }
+};
+
+struct AdlWeights
+{
+    using size_type = std::size_t;
+    using value_type = int;
+    std::array<int, DenseWeights.size()> values;
+
+    bool empty() const { return values.empty(); }
+    auto begin() { return values.begin(); }
+    auto end() { return values.end(); }
+
+    friend const int* begin(const AdlWeights& weights) { return weights.values.data(); }
+    friend WeightSentinel end(const AdlWeights& weights)
+    {
+        return {weights.values.data() + weights.values.size()};
+    }
+};
+
+struct LegacyWeights
+{
+    using size_type = std::size_t;
+    using value_type = int;
+
+    struct Iterator
+    {
+        const int* current;
+
+        int operator*() const { return *current; }
+        Iterator& operator++() { ++current; return *this; }
+        friend bool operator!=(const Iterator& it, WeightSentinel end) { return it.current != end.last; }
+    };
+
+    std::array<int, DenseWeights.size()> values;
+
+    bool empty() const { return values.empty(); }
+    Iterator begin() const { return {values.data()}; }
+    WeightSentinel end() const { return {values.data() + values.size()}; }
+};
+static_assert(std::is_constructible_v<Distribution, const AdlWeights&>);
 static_assert(std::is_constructible_v<Distribution, const decltype(DenseWeights)&>);
 static_assert(!std::is_constructible_v<Distribution, const VoidEmptyWeights&>);
 static_assert(!std::is_convertible_v<decltype(DenseWeights), Distribution>);
@@ -84,6 +132,20 @@ TEST_SUITE("公共/基础/分布")
         CHECK(RandX::DefaultEngine().serialize() == defaultState);
     }
 
+    TEST_CASE("WeightedIndexDistribution 通过常量 ADL 范围和独立哨兵保存权重")
+    {
+        const AdlWeights weights{DenseWeights};
+        Distribution distribution(weights);
+        CheckSequence(distribution, DenseWeights);
+        CheckSequence(distribution, weights);
+    }
+
+    TEST_CASE("RandWeighted 支持自定义迭代器和独立哨兵")
+    {
+        const LegacyWeights weights{DenseWeights};
+        Distribution distribution(DenseWeights);
+        CheckSequence(distribution, weights);
+    }
     TEST_CASE("WeightedIndexDistribution 保留源容器的权重与原下标")
     {
         auto distribution = []

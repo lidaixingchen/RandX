@@ -1,7 +1,3 @@
-		template <class T>
-		inline constexpr bool IsWeightValue =
-			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
-
 		template <class Index>
 		struct PreparedWeights
 		{
@@ -29,8 +25,20 @@
 				 std::numeric_limits<long double>::max_exponent > std::numeric_limits<double>::max_exponent),
 				long double, double>;
 
+			const auto visitWeights = [&](auto visit)
+			{
+				if constexpr (is_weight_range_v<WeightContainer>)
+					VisitWeightRange(weights, visit);
+				else
+				{
+					// 单次抽取还支持只有范围 for 所需操作的容器。
+					for (const WeightType weight : weights)
+						visit(weight);
+				}
+			};
+
 			WorkType maxWeight = 0;
-			for (const WeightType w : weights)
+			visitWeights([&](const WeightType w)
 			{
 				if constexpr (std::is_floating_point_v<WeightType>)
 				{
@@ -52,7 +60,7 @@
 				{
 					maxWeight = val;
 				}
-			}
+			});
 
 			if (maxWeight <= 0)
 			{
@@ -62,7 +70,7 @@
 			PreparedWeights<Index> result;
 			Index currentIndex = 0;
 
-			for (const WeightType w : weights)
+			visitWeights([&](const WeightType w)
 			{
 				if (w > 0)
 				{
@@ -76,7 +84,17 @@
 					result.normalized_weights.push_back(doubleWeight);
 				}
 				++currentIndex;
-			}
+			});
 
 			return result;
+		}
+
+		template <class WeightContainer, class GetEngine>
+		inline typename WeightContainer::size_type DrawWeightedIndex(
+			const WeightContainer& weights, GetEngine getEngine)
+		{
+			const auto prepared = PrepareWeights(weights);
+			std::discrete_distribution<std::size_t> dist(
+				prepared.normalized_weights.begin(), prepared.normalized_weights.end());
+			return prepared.active_indices[dist(getEngine())];
 		}

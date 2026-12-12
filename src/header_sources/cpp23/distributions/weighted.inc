@@ -1,6 +1,6 @@
 	namespace detail
 	{
-		// @randx-include ../../common/distributions/prepared_weights.inc
+		// @randx-include ../../common/distributions/weight_value.inc
 
 		template <class C>
 		using WeightRangeValue = std::ranges::range_value_t<const C>;
@@ -12,6 +12,17 @@
 
 		template <class C>
 		inline constexpr bool is_weight_range_v = WeightRange<C>;
+
+		template <class C, class Visit>
+		inline void VisitWeightRange(const C& weights, Visit&& visit)
+		{
+			auto it = std::ranges::begin(weights);
+			const auto last = std::ranges::end(weights);
+			for (; it != last; ++it)
+				visit(*it);
+		}
+
+		// @randx-include ../../common/distributions/prepared_weights.inc
 	}
 
 	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标

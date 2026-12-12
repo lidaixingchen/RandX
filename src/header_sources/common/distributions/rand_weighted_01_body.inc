@@ -1,3 +1,3 @@
 	{
-		return RandWeighted(DefaultEngine(), weights);
+		return detail::DrawWeightedIndex(weights, []() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}

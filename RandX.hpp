@@ -3133,6 +3133,26 @@ namespace RandX
 		inline constexpr bool IsWeightValue =
 			std::is_arithmetic_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool>;
 
+		template <class C>
+		using WeightRangeValue = std::ranges::range_value_t<const C>;
+
+		template <class C>
+		concept WeightRange = std::ranges::forward_range<const C>
+			&& IsWeightValue<WeightRangeValue<C>>
+			&& std::convertible_to<std::ranges::range_reference_t<const C>, WeightRangeValue<C>>;
+
+		template <class C>
+		inline constexpr bool is_weight_range_v = WeightRange<C>;
+
+		template <class C, class Visit>
+		inline void VisitWeightRange(const C& weights, Visit&& visit)
+		{
+			auto it = std::ranges::begin(weights);
+			const auto last = std::ranges::end(weights);
+			for (; it != last; ++it)
+				visit(*it);
+		}
+
 		template <class Index>
 		struct PreparedWeights
 		{
@@ -3160,8 +3180,20 @@ namespace RandX
 				 std::numeric_limits<long double>::max_exponent > std::numeric_limits<double>::max_exponent),
 				long double, double>;
 
+			const auto visitWeights = [&](auto visit)
+			{
+				if constexpr (is_weight_range_v<WeightContainer>)
+					VisitWeightRange(weights, visit);
+				else
+				{
+					// 单次抽取还支持只有范围 for 所需操作的容器。
+					for (const WeightType weight : weights)
+						visit(weight);
+				}
+			};
+
 			WorkType maxWeight = 0;
-			for (const WeightType w : weights)
+			visitWeights([&](const WeightType w)
 			{
 				if constexpr (std::is_floating_point_v<WeightType>)
 				{
@@ -3183,7 +3215,7 @@ namespace RandX
 				{
 					maxWeight = val;
 				}
-			}
+			});
 
 			if (maxWeight <= 0)
 			{
@@ -3193,7 +3225,7 @@ namespace RandX
 			PreparedWeights<Index> result;
 			Index currentIndex = 0;
 
-			for (const WeightType w : weights)
+			visitWeights([&](const WeightType w)
 			{
 				if (w > 0)
 				{
@@ -3207,21 +3239,20 @@ namespace RandX
 					result.normalized_weights.push_back(doubleWeight);
 				}
 				++currentIndex;
-			}
+			});
 
 			return result;
 		}
 
-		template <class C>
-		using WeightRangeValue = std::ranges::range_value_t<const C>;
-
-		template <class C>
-		concept WeightRange = std::ranges::forward_range<const C>
-			&& IsWeightValue<WeightRangeValue<C>>
-			&& std::convertible_to<std::ranges::range_reference_t<const C>, WeightRangeValue<C>>;
-
-		template <class C>
-		inline constexpr bool is_weight_range_v = WeightRange<C>;
+		template <class WeightContainer, class GetEngine>
+		inline typename WeightContainer::size_type DrawWeightedIndex(
+			const WeightContainer& weights, GetEngine getEngine)
+		{
+			const auto prepared = PrepareWeights(weights);
+			std::discrete_distribution<std::size_t> dist(
+				prepared.normalized_weights.begin(), prepared.normalized_weights.end());
+			return prepared.active_indices[dist(getEngine())];
+		}
 	}
 
 	/// @brief 复用固定权重的离散分布，返回权重在源容器中的下标
@@ -3287,7 +3318,7 @@ namespace RandX
 	[[nodiscard]]
 	inline typename WeightContainer::size_type RandWeighted(const WeightContainer& weights)
 	{
-		return RandWeighted(DefaultEngine(), weights);
+		return detail::DrawWeightedIndex(weights, []() -> Xoshiro256StarStar& { return DefaultEngine(); });
 	}
 
 	/// @brief 按权重随机选取索引（指定引擎重载）
@@ -3298,9 +3329,7 @@ namespace RandX
 	[[nodiscard]]
 	inline typename WeightContainer::size_type RandWeighted(Engine& engine, const WeightContainer& weights)
 	{
-		const auto prepared = detail::PrepareWeights(weights);
-		std::discrete_distribution<std::size_t> dist(prepared.normalized_weights.begin(), prepared.normalized_weights.end());
-		return prepared.active_indices[dist(engine)];
+		return detail::DrawWeightedIndex(weights, [&engine]() -> Engine& { return engine; });
 	}
 
 	/// @brief 按预构建权重分布随机选取索引；支持分布对象复用，查找复杂度取决于标准库实现
