@@ -171,9 +171,11 @@
 		template <std::ranges::input_range R>
 			requires (std::ranges::sized_range<R> || std::ranges::forward_range<R>)
 				&& std::is_copy_constructible_v<std::ranges::range_value_t<R>>
+				&& std::is_convertible_v<
+					std::ranges::range_reference_t<R>, std::ranges::range_value_t<R>>
 				&& ((std::random_access_iterator<std::ranges::iterator_t<R>>
 					&& std::sized_sentinel_for<std::ranges::sentinel_t<R>, std::ranges::iterator_t<R>>)
-					|| std::is_copy_assignable_v<std::ranges::range_value_t<R>>)
+					|| detail::ReservoirElementIterator<std::ranges::iterator_t<R>>)
 		[[nodiscard]]
 		inline std::ranges::range_value_t<R>
 		RandElement(R&& r)
@@ -193,9 +195,11 @@
 		template <detail::RandomEngine Engine, std::ranges::input_range R>
 			requires (std::ranges::sized_range<R> || std::ranges::forward_range<R>)
 				&& std::is_copy_constructible_v<std::ranges::range_value_t<R>>
+				&& std::is_convertible_v<
+					std::ranges::range_reference_t<R>, std::ranges::range_value_t<R>>
 				&& ((std::random_access_iterator<std::ranges::iterator_t<R>>
 					&& std::sized_sentinel_for<std::ranges::sentinel_t<R>, std::ranges::iterator_t<R>>)
-					|| std::is_copy_assignable_v<std::ranges::range_value_t<R>>)
+					|| detail::ReservoirElementIterator<std::ranges::iterator_t<R>>)
 		[[nodiscard]]
 		inline std::ranges::range_value_t<R>
 		RandElement(Engine& engine, R&& r)
@@ -209,14 +213,12 @@
 		}
 
 		/// @brief 无放回抽样（复用迭代器版实现，自动选择 random_access / input 路径）
-		/// @note 输入迭代器路径要求元素可复制赋值
+		/// @note 输入迭代器路径要求元素可由迭代器引用复制构造并赋值
 		/// @param r 源 range
 		/// @param n 抽取数量
 		/// @return 含 n 个随机选取元素的 vector
 		template <std::ranges::input_range R>
-			requires std::is_copy_constructible_v<std::ranges::range_value_t<R>>
-				&& (std::ranges::random_access_range<R>
-					|| std::is_copy_assignable_v<std::ranges::range_value_t<R>>)
+			requires detail::SampleableRandSampleIterator<std::ranges::iterator_t<R>>
 		[[nodiscard]]
 		inline std::vector<std::ranges::range_value_t<R>>
 		RandSample(R&& r, std::ranges::range_difference_t<R> n)

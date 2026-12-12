@@ -10,7 +10,7 @@
 	[[nodiscard]]
 	inline T StableAffineTransform(T location, T scale, T unitSample) noexcept
 	{
-		if (!std::isfinite(unitSample))
+		if (unitSample == T{0} || !std::isfinite(unitSample))
 			return std::fma(scale, unitSample, location);
 
 		int scaleExponent = 0;

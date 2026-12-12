@@ -610,7 +610,7 @@ jobs:
       - name: Build (C++23 with doctest)
         if: matrix.std == 'c++23'
         shell: cmd
-        run: cl /std:c++23preview /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx.exe test_randx.cpp
+        run: cl /std:c++23preview /permissive- /bigobj /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx.exe test_randx.cpp
       - name: Test (C++23 with doctest)
         if: matrix.std == 'c++23'
         timeout-minutes: 3
@@ -621,7 +621,7 @@ jobs:
         timeout-minutes: 5
         shell: cmd
         run: |
-          cl /std:c++23preview /utf-8 /W4 /EHsc /O2 /DNDEBUG /I third_party /Fe:test_randx_release.exe test_randx.cpp
+          cl /std:c++23preview /permissive- /bigobj /utf-8 /W4 /EHsc /O2 /DNDEBUG /I third_party /Fe:test_randx_release.exe test_randx.cpp
           test_randx_release.exe
       - name: Build quick benchmark
         if: matrix.std == 'c++23'
@@ -630,7 +630,7 @@ jobs:
       - name: Build (C++17 with doctest)
         if: matrix.std == 'c++17'
         shell: cmd
-        run: cl /std:c++17 /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx_cpp17.exe test_randx_cpp17.cpp
+        run: cl /std:c++17 /permissive- /bigobj /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx_cpp17.exe test_randx_cpp17.cpp
       - name: Test (C++17 with doctest)
         if: matrix.std == 'c++17'
         timeout-minutes: 3
@@ -641,12 +641,12 @@ jobs:
         timeout-minutes: 5
         shell: cmd
         run: |
-          cl /std:c++17 /utf-8 /W4 /EHsc /O2 /DNDEBUG /I third_party /Fe:test_randx_cpp17_release.exe test_randx_cpp17.cpp
+          cl /std:c++17 /permissive- /bigobj /utf-8 /W4 /EHsc /O2 /DNDEBUG /I third_party /Fe:test_randx_cpp17_release.exe test_randx_cpp17.cpp
           test_randx_cpp17_release.exe
       - name: Build (C++20 char8_t coverage)
         if: matrix.std == 'c++20'
         shell: cmd
-        run: cl /std:c++20 /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx_cpp17.exe test_randx_cpp17.cpp
+        run: cl /std:c++20 /permissive- /bigobj /utf-8 /W4 /EHsc /Od /I third_party /Fe:test_randx_cpp17.exe test_randx_cpp17.cpp
       - name: Test (C++20 char8_t coverage)
         if: matrix.std == 'c++20'
         timeout-minutes: 3

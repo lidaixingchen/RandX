@@ -20,7 +20,7 @@
 			{
 				if (count == maxCount)
 					throw std::length_error("SampleReservoir: range exceeds count capacity");
-				reservoir.push_back(*first);
+				AppendSampleValue(reservoir, *first);
 				++first;
 				++count;
 			}

@@ -10,7 +10,7 @@
 					{
 						std::vector<T> all;
 						all.reserve(SampleSingleValueCount);
-						all.push_back(first[Diff{0}]);
+						AppendSampleValue(all, first[Diff{0}]);
 						return all;
 					}
 				}

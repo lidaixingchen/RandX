@@ -155,6 +155,10 @@ int main()
 
 `RandTriangular(min, peak, max)` 将 `peak` 作为众数，要求三个有限参数满足 `min <= peak <= max`。非退化结果位于 `[min, max)`；三个参数相等时原样返回且不消耗引擎。完整参数边界、浮点条件及构建配置见 [API 参考](docs/API.md)。
 
+`RandSample` 的结果元素须可复制构造，并能从迭代器解引用及随机访问索引结果转换为值类型；输入迭代器路径还要求能从解引用结果赋值。`RandElement` 的左值容器入口保留元素引用或代理，右值容器入口按值返回，因此要求索引结果可转换为值类型。C++17 容器入口要求 `begin()`、`end()` 类型相同；C++23 的迭代器和 ranges 入口支持相应哨兵。
+
+自定义 `MakeStreamEngine` 引擎须能从种子构造、提供返回 `void` 的 `jump()`，并可从引擎右值或左值构造返回对象；显式移动及显式复制构造均可用于建流。
+
 完整签名与参数说明见 [Doxygen API 参考](https://lidaixingchen.github.io/RandX/)。
 
 ## 安全选型
@@ -225,7 +229,7 @@ target_link_libraries(myapp PRIVATE RandX::Cpp23)
 
 ## 开发与测试
 
-维护流程与可执行命令见[开发与验证](docs/开发与验证.md)，覆盖共同源码生成、两标准测试、固定重排、契约注册核对、熵源故障、覆盖率、性能门禁与消费者构建。统计质量测试由 [PractRand 工作流](.github/workflows/practrand-nightly.yml)执行。
+维护流程与可执行命令见[开发与验证](docs/开发与验证.md)，覆盖共同源码生成、两标准测试、固定重排、契约注册核对、熵源故障、覆盖率、性能门禁与消费者构建。统计质量测试按需手动触发 [PractRand 工作流](.github/workflows/practrand-nightly.yml)。
 
 生产头文件从 `src/header_sources/` 生成，仓库提交包含可独立使用的两份产物。维护工具使用 Python；消费者无需生成器。功能规划与完成状态见[路线图](docs/ROADMAP.md)。
 

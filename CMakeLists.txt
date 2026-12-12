@@ -324,12 +324,12 @@ if(RANDX_BUILD_TESTS)
 
     # 套件名采用 UTF-8，供注册清单工具跨平台读取。
     if(MSVC)
-        target_compile_options(test_randx PRIVATE /utf-8)
-        target_compile_options(test_randx_cpp17 PRIVATE /utf-8)
-        target_compile_options(test_default_engine_cpp17 PRIVATE /utf-8)
-        target_compile_options(test_default_engine_cpp23 PRIVATE /utf-8)
-        target_compile_options(test_entropy_cpp17 PRIVATE /utf-8)
-        target_compile_options(test_entropy_cpp23 PRIVATE /utf-8)
+        target_compile_options(test_randx PRIVATE /utf-8 /permissive- /bigobj)
+        target_compile_options(test_randx_cpp17 PRIVATE /utf-8 /permissive- /bigobj)
+        target_compile_options(test_default_engine_cpp17 PRIVATE /utf-8 /permissive-)
+        target_compile_options(test_default_engine_cpp23 PRIVATE /utf-8 /permissive-)
+        target_compile_options(test_entropy_cpp17 PRIVATE /utf-8 /permissive-)
+        target_compile_options(test_entropy_cpp23 PRIVATE /utf-8 /permissive-)
     endif()
 
     # 固定 doctest 用例排序种子，仅用于重排测试，不用于 RandX 引擎播种。

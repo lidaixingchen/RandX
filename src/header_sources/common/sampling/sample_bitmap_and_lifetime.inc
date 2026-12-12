@@ -15,6 +15,18 @@
 		inline constexpr std::uint64_t SampleBitmapThresholdK = HashSetThresholdK * SampleBitmapWordBits;
 		inline constexpr std::uint64_t SampleBitmapDensityDivisor = 2;
 
+		template <class T, class Source>
+		inline void AppendSampleValue(std::vector<T>& output, Source&& source)
+		{
+			if constexpr (std::is_move_constructible_v<T>)
+				output.push_back(std::forward<Source>(source));
+			else
+			{
+				const T& copy = std::forward<Source>(source);
+				output.push_back(copy);
+			}
+		}
+
 		RANDX_DETAIL_SAMPLE_INLINE bool IsEmptySampleRequest(std::size_t count) noexcept
 		{
 			return count == 0;
@@ -56,7 +68,7 @@
 				if ((word & mask) == 0)
 				{
 					word |= mask;
-					result.push_back(first[static_cast<Diff>(index)]);
+					AppendSampleValue(result, first[static_cast<Diff>(index)]);
 				}
 			}
 			return result;

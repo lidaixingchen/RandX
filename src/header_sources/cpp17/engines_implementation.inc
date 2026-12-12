@@ -162,11 +162,125 @@
 			decltype(std::begin(std::declval<C&>())),
 			decltype(std::end(std::declval<C&>())),
 			decltype(std::size(std::declval<C&>()))>>
-			: is_random_access_iterator<decltype(std::begin(std::declval<C&>()))> {};
+			: std::bool_constant<
+				is_random_access_iterator<decltype(std::begin(std::declval<C&>()))>::value &&
+				std::is_same_v<
+					decltype(std::begin(std::declval<C&>())),
+					decltype(std::end(std::declval<C&>()))>> {};
 
 		template <class C>
 		inline constexpr bool is_random_access_container_v =
 			is_random_access_container<C>::value;
+
+		template <class It, class = void>
+		struct is_random_access_sample_iterator : std::false_type {};
+
+		template <class It>
+		struct is_random_access_sample_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			typename std::iterator_traits<It>::difference_type,
+			decltype(*std::declval<It&>()),
+			decltype(std::declval<It&>()[
+				std::declval<typename std::iterator_traits<It>::difference_type>()])>>
+			: std::bool_constant<
+				is_random_access_iterator_v<It> &&
+				std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(*std::declval<It&>()),
+					typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(std::declval<It&>()[
+						std::declval<typename std::iterator_traits<It>::difference_type>()]),
+					typename std::iterator_traits<It>::value_type>> {};
+
+		template <class It>
+		inline constexpr bool is_random_access_sample_iterator_v =
+			is_random_access_sample_iterator<It>::value;
+
+		template <class It, class = void>
+		struct is_reservoir_sample_iterator : std::false_type {};
+
+		template <class It>
+		struct is_reservoir_sample_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			decltype(*std::declval<It&>())>>
+			: std::bool_constant<
+				is_input_iterator_v<It> &&
+				std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(*std::declval<It&>()),
+					typename std::iterator_traits<It>::value_type> &&
+				std::is_assignable_v<
+					typename std::iterator_traits<It>::value_type&,
+					decltype(*std::declval<It&>())>> {};
+
+		template <class It>
+		inline constexpr bool is_reservoir_sample_iterator_v =
+			is_reservoir_sample_iterator<It>::value;
+
+		template <class It, class = void>
+		struct is_reservoir_element_iterator : std::false_type {};
+
+		template <class It>
+		struct is_reservoir_element_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			decltype(*std::declval<It&>())>>
+			: std::bool_constant<
+				is_reservoir_sample_iterator_v<It> &&
+				(std::is_convertible_v<
+					typename std::iterator_traits<It>::value_type&&,
+					typename std::iterator_traits<It>::value_type> ||
+				std::is_convertible_v<
+					const typename std::iterator_traits<It>::value_type&,
+					typename std::iterator_traits<It>::value_type>)> {};
+
+		template <class It>
+		inline constexpr bool is_reservoir_element_iterator_v =
+			is_reservoir_element_iterator<It>::value;
+
+		template <class C, class = void>
+		struct is_random_access_sample_container : std::false_type {};
+
+		template <class C>
+		struct is_random_access_sample_container<C, std::void_t<
+			decltype(std::begin(std::declval<C&>()))>>
+			: std::bool_constant<
+				is_random_access_container_v<C> &&
+				is_random_access_sample_iterator_v<decltype(std::begin(std::declval<C&>()))>> {};
+
+		template <class C>
+		inline constexpr bool is_random_access_sample_container_v =
+			is_random_access_sample_container<C>::value;
+
+		template <class C, class = void>
+		struct is_indexable_random_access_container : std::false_type {};
+
+		template <class C>
+		struct is_indexable_random_access_container<C, std::void_t<
+			decltype(std::size(std::declval<C&>())),
+			decltype(std::declval<C&>()[std::declval<std::size_t>()])>>
+			: std::bool_constant<is_random_access_container_v<C>> {};
+
+		template <class C>
+		inline constexpr bool is_indexable_random_access_container_v =
+			is_indexable_random_access_container<C>::value;
+
+		template <class C, class = void>
+		struct is_value_returning_random_access_container : std::false_type {};
+
+		template <class C>
+		struct is_value_returning_random_access_container<C, std::void_t<
+			typename std::iterator_traits<decltype(std::begin(std::declval<C&>()))>::value_type,
+			decltype(std::declval<C&>()[std::declval<std::size_t>()])>>
+			: std::bool_constant<
+				is_indexable_random_access_container_v<C> &&
+				std::is_convertible_v<
+					decltype(std::declval<C&>()[std::declval<std::size_t>()]),
+					typename std::iterator_traits<decltype(std::begin(std::declval<C&>()))>::value_type>> {};
+
+		template <class C>
+		inline constexpr bool is_value_returning_random_access_container_v =
+			is_value_returning_random_access_container<C>::value;
 
 		template <class E, class = void>
 		struct has_result_type : std::false_type {};
@@ -201,7 +315,7 @@
 				(E::min() < E::max())> {};
 
 		template <class E>
-		struct is_random_engine : has_min_max<std::remove_cv_t<std::remove_reference_t<E>>> {};
+		struct is_random_engine : has_min_max<std::remove_reference_t<E>> {};
 
 		template <class E>
 		inline constexpr bool is_random_engine_v = is_random_engine<E>::value;

@@ -21,6 +21,7 @@
 #include <vector>
 #include "doctest.h"
 #include "../common/fixtures.hpp"
+#include "../fixtures/sampling_type_contracts.hpp"
 
 namespace RandXTest
 {
@@ -31,6 +32,20 @@ struct can_shuffle : std::false_type {};
 
 template <class Container>
 struct can_shuffle<Container, std::void_t<decltype(RandX::RandShuffle(std::declval<Container&>()))>> : std::true_type {};
+
+template <class Container, class = void>
+struct can_rand_element_container : std::false_type {};
+
+template <class Container>
+struct can_rand_element_container<Container, std::void_t<decltype(
+	RandX::RandElement(std::declval<Container&>()))>> : std::true_type {};
+
+template <class Container, class = void>
+struct can_rand_sample_container : std::false_type {};
+
+template <class Container>
+struct can_rand_sample_container<Container, std::void_t<decltype(
+	RandX::RandSample(std::declval<const Container&>(), std::size_t{}))>> : std::true_type {};
 
 template <int N, class T, class = void>
 struct can_rand_bits : std::false_type {};
@@ -60,6 +75,13 @@ TEST_SUITE("专属/C++17/SFINAE约束")
         static_assert(!can_rand_bits<32, std::int32_t>::value, "RandBits must reject signed int32_t for 32 bits");
         static_assert(!can_rand_bits<64, std::int64_t>::value, "RandBits must reject signed int64_t for 64 bits");
         static_assert(!can_rand_bits<1, bool>::value, "RandBits must reject bool");
+		using HeterogeneousEndContainer = RandXTest::SamplingTypeFixtures::HeterogeneousEndContainer;
+		static_assert(!can_shuffle<HeterogeneousEndContainer>::value,
+			"C++17 container shuffling must require matching begin and end types");
+		static_assert(!can_rand_element_container<HeterogeneousEndContainer>::value,
+			"C++17 container RandElement must require matching begin and end types");
+		static_assert(!can_rand_sample_container<HeterogeneousEndContainer>::value,
+			"C++17 container RandSample must require matching begin and end types");
 
     }
     TEST_CASE("RandSample 类型签名支持只读复制元素与不可复制引擎")

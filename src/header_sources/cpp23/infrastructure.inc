@@ -31,13 +31,56 @@
 
 		template <class E>
 		concept RandomEngine =
-			std::uniform_random_bit_generator<std::remove_cvref_t<E>> &&
-			requires { typename std::remove_cvref_t<E>::result_type; } &&
-			std::same_as<typename std::remove_cvref_t<E>::result_type, std::invoke_result_t<std::remove_cvref_t<E>&>> &&
-			(!std::same_as<typename std::remove_cvref_t<E>::result_type, bool>);
+			std::uniform_random_bit_generator<std::remove_reference_t<E>> &&
+			requires { typename std::remove_reference_t<E>::result_type; } &&
+			std::same_as<
+				typename std::remove_reference_t<E>::result_type,
+				std::invoke_result_t<std::remove_reference_t<E>&>> &&
+			(!std::same_as<typename std::remove_reference_t<E>::result_type, bool>);
 
 		template <class E>
 		inline constexpr bool is_random_engine_v = RandomEngine<E>;
+
+		template <class It>
+		concept RandomAccessSampleIterator =
+			std::random_access_iterator<It> &&
+			std::is_copy_constructible_v<std::iter_value_t<It>> &&
+			std::is_convertible_v<std::iter_reference_t<It>, std::iter_value_t<It>> &&
+			std::is_convertible_v<
+				decltype(std::declval<It&>()[std::iter_difference_t<It>{}]),
+				std::iter_value_t<It>>;
+
+		template <class It>
+		concept ReservoirSampleIterator =
+			std::input_iterator<It> &&
+			std::is_copy_constructible_v<std::iter_value_t<It>> &&
+			std::is_convertible_v<std::iter_reference_t<It>, std::iter_value_t<It>> &&
+			std::is_assignable_v<std::iter_value_t<It>&, std::iter_reference_t<It>>;
+
+		template <class It>
+		concept ReservoirElementIterator =
+			ReservoirSampleIterator<It> &&
+			(std::is_convertible_v<std::iter_value_t<It>&&, std::iter_value_t<It>> ||
+				std::is_convertible_v<const std::iter_value_t<It>&, std::iter_value_t<It>>);
+
+		template <class It>
+		concept SampleableRandSampleIterator =
+			(RandomAccessSampleIterator<It> ||
+				(!std::random_access_iterator<It> && ReservoirSampleIterator<It>));
+
+		template <class C>
+		concept IndexedRandomAccessContainer =
+			std::ranges::random_access_range<C> && requires(C& container) {
+				std::size(container);
+				container[std::size_t{}];
+			};
+
+		template <class C>
+		concept ValueReturningIndexedRandomAccessContainer =
+			IndexedRandomAccessContainer<C> &&
+			std::is_convertible_v<
+				decltype(std::declval<C&>()[std::size_t{}]),
+				std::ranges::range_value_t<C>>;
 
 		template <class Engine>
 		inline constexpr bool IsFull64BitEngine = false;

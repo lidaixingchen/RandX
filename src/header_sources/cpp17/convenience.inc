@@ -159,6 +159,13 @@
 	inline char RandChar(Engine& engine, CharSet cs)
 // @randx-include ../common/convenience/rand_char_body.inc
 
+	template <class T, class Engine,
+		std::enable_if_t<std::is_integral_v<T>
+			&& !std::is_same_v<std::remove_cv_t<T>, bool>
+			&& detail::is_random_engine_v<Engine>>* = nullptr>
+	[[nodiscard]]
+	inline T RandInt(Engine& engine, T min, T max);
+
 	// @randx-include ../common/convenience/rand_element_input.inc
 	/// @defgroup containers 容器操作
 	/// @brief RandElement / RandSample / RandShuffle / RandPermutation / RandFill / RandVector
@@ -168,7 +175,7 @@
 	/// @return 容器中随机选取的一个元素的引用
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<Container>>* = nullptr>
+		std::enable_if_t<detail::is_indexable_random_access_container_v<Container>>* = nullptr>
 	[[nodiscard]]
 	inline decltype(auto) RandElement(Container& c)
 // @randx-include ../common/convenience/rand_element_body.inc
@@ -178,7 +185,7 @@
 	/// @return 容器中随机选取的一个元素的副本
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<std::decay_t<Container>>>* = nullptr>
+		std::enable_if_t<detail::is_value_returning_random_access_container_v<Container>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<decltype(std::begin(std::declval<Container&>()))>::value_type RandElement(Container&& c)
 // @randx-include ../common/convenience/rand_element_body.inc
@@ -206,10 +213,8 @@
 	/// @return 随机选取的元素值
 	/// @throw std::invalid_argument 范围为空时抛出
 	template <class It,
-		std::enable_if_t<detail::is_input_iterator_v<It>
-			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+		std::enable_if_t<!detail::is_random_access_iterator_v<It>
+			&& detail::is_reservoir_element_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<It>::value_type RandElement(It first, It last)
 	{
@@ -242,10 +247,8 @@
 	/// @param last 范围结束迭代器
 	/// @return 随机选取的元素值
 	template <class It, class Engine,
-		std::enable_if_t<detail::is_input_iterator_v<It>
-			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>
+		std::enable_if_t<!detail::is_random_access_iterator_v<It>
+			&& detail::is_reservoir_element_iterator_v<It>
 			&& detail::is_random_engine_v<Engine>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<It>::value_type RandElement(Engine& engine, It first, It last)
@@ -466,7 +469,7 @@
 	/// @param max 上界（含）
 	/// @return 均匀分布于 [min, max] 的随机整数
 	template <class T, class Engine,
-		std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool> && detail::is_random_engine_v<Engine>>* = nullptr>
+		std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool> && detail::is_random_engine_v<Engine>>*>
 	[[nodiscard]]
 	inline T RandInt(Engine& engine, T min, T max)
 	// @randx-include ../common/distributions/rand_int_03_body.inc
@@ -556,7 +559,7 @@
 
 	// 路径 1：随机访问迭代器（hash-set / 索引数组双分支）
 	template <class It,
-		std::enable_if_t<detail::is_random_access_iterator_v<It>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -572,12 +575,11 @@
 	}
 
 	// 路径 2：输入迭代器（reservoir sampling, Algorithm R）
-	// 元素须可复制构造和复制赋值。
+	// 元素须可由迭代器引用复制构造，并可由该引用赋值。
 	template <class It,
 		std::enable_if_t<detail::is_input_iterator_v<It>
 			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+			&& detail::is_reservoir_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -589,7 +591,7 @@
 
 	// 引擎重载 —— 随机访问迭代器
 	template <class It, class Engine,
-		std::enable_if_t<detail::is_random_access_iterator_v<It> && detail::is_random_engine_v<Engine>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_iterator_v<It> && detail::is_random_engine_v<Engine>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(Engine& engine, It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -605,13 +607,12 @@
 	}
 
 	// 引擎重载 —— 输入迭代器（reservoir）
-	// 元素须可复制构造和复制赋值。
+	// 元素须可由迭代器引用复制构造，并可由该引用赋值。
 	template <class It, class Engine,
 		std::enable_if_t<detail::is_input_iterator_v<It>
 			&& !detail::is_random_access_iterator_v<It>
 			&& detail::is_random_engine_v<Engine>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+			&& detail::is_reservoir_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(Engine& engine, It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -626,7 +627,7 @@
 	/// @param n 抽取数量（若 n >= 容器大小则返回全部元素的副本）
 	/// @return 含 n 个随机选取元素的 vector
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<const Container>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_container_v<const Container>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(const Container& c, std::size_t n)
 	{
@@ -649,7 +650,7 @@
 	/// @param n 抽取数量
 	/// @return 含 n 个随机选取元素的 vector
 	template <class Engine, class Container,
-		std::enable_if_t<detail::is_random_engine_v<Engine> && detail::is_random_access_container_v<const Container>>* = nullptr>
+		std::enable_if_t<detail::is_random_engine_v<Engine> && detail::is_random_access_sample_container_v<const Container>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(Engine& engine, const Container& c, std::size_t n)
 	{

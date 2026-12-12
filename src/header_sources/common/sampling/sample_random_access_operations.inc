@@ -19,7 +19,7 @@
 			std::vector<T> all;
 			all.reserve(static_cast<std::size_t>(size));
 			for (Diff i = 0; i < size; ++i)
-				all.push_back(first[i]);
+				AppendSampleValue(all, first[i]);
 			return all;
 		}
 
@@ -36,7 +36,7 @@
 			{
 				const std::uint64_t idx = dist(engine);
 				if (selected.insert(idx).second)
-					result.push_back(first[static_cast<Diff>(idx)]);
+					AppendSampleValue(result, first[static_cast<Diff>(idx)]);
 			}
 			return result;
 		}
@@ -61,7 +61,7 @@
 			std::vector<T> result;
 			result.reserve(count);
 			for (std::size_t i = 0; i < count; ++i)
-				result.push_back(first[static_cast<Diff>(indices[i])]);
+				AppendSampleValue(result, first[static_cast<Diff>(indices[i])]);
 			return result;
 		}
 

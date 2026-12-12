@@ -44,6 +44,46 @@ private:
     RandX::Xoshiro256StarStar fallback_{ RandXTest::TestConstants::kDefaultEngineTestSeed };
 };
 
+class ControlledCauchyEngine
+{
+public:
+    using result_type = std::uint64_t;
+
+    static constexpr result_type min() noexcept { return 0; }
+    static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
+
+    result_type operator()() noexcept
+    {
+        if (phase_ == Phase::Midpoint)
+        {
+            phase_ = Phase::Zero;
+            return max() / result_type{2} + result_type{1};
+        }
+        if (phase_ == Phase::Zero)
+        {
+            phase_ = Phase::Fallback;
+            return min();
+        }
+        return fallback_();
+    }
+
+    friend bool operator==(const ControlledCauchyEngine& left, const ControlledCauchyEngine& right)
+    {
+        return left.phase_ == right.phase_ && left.fallback_ == right.fallback_;
+    }
+
+private:
+    enum class Phase
+    {
+        Midpoint,
+        Zero,
+        Fallback
+    };
+
+    Phase phase_{Phase::Midpoint};
+    std::mt19937_64 fallback_{ RandXTest::TestConstants::kDefaultEngineTestSeed };
+};
+
 template <class T>
 T ComputeReferenceAffine(T location, T scale, T unitSample)
 {
@@ -149,6 +189,35 @@ void CheckExtremeScale(
 
 TEST_SUITE("公共/基础/分布")
 {
+    TEST_CASE("Cauchy 极大尺度仿射转换保留结果与引擎状态")
+    {
+        const auto checkType = [](auto typeTag)
+        {
+            using T = decltype(typeTag);
+            using RandXTest::AffineStabilityContracts::ControlledCauchyEngine;
+            const T smallestNonzero = std::numeric_limits<T>::denorm_min() > T{0}
+                ? std::numeric_limits<T>::denorm_min()
+                : std::numeric_limits<T>::min();
+            const T scale = (std::numeric_limits<T>::max)();
+            ControlledCauchyEngine expectedEngine;
+            ControlledCauchyEngine actualEngine;
+            std::cauchy_distribution<T> unitDistribution(T{0}, T{1});
+            const T unitSample = unitDistribution(expectedEngine);
+            const T expected = unitSample == T{0}
+                ? std::fma(scale, unitSample, smallestNonzero)
+                : RandXTest::AffineStabilityContracts::ComputeReferenceAffine(
+                    smallestNonzero, scale, unitSample);
+            const T actual = RandX::RandCauchy(actualEngine, smallestNonzero, scale);
+            CHECK(actual == expected);
+            if (unitSample == T{0})
+                CHECK(actual == smallestNonzero);
+            CHECK(actualEngine == expectedEngine);
+        };
+        checkType(float{});
+        checkType(double{});
+        checkType(static_cast<long double>(0));
+    }
+
     TEST_CASE("Cauchy 大单位分位保留有限的尺度抵消结果")
     {
         constexpr long double OverflowProductRatio = 1.5L;

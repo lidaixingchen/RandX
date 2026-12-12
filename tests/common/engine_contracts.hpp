@@ -133,6 +133,31 @@ struct MoveOnlyStreamEngine
     std::uint64_t trace;
 };
 
+struct ExplicitMoveOnlyStreamEngine
+{
+	explicit constexpr ExplicitMoveOnlyStreamEngine(std::uint64_t seed) noexcept : trace(seed) {}
+	ExplicitMoveOnlyStreamEngine(const ExplicitMoveOnlyStreamEngine&) = delete;
+	explicit constexpr ExplicitMoveOnlyStreamEngine(ExplicitMoveOnlyStreamEngine&& other) noexcept
+		: trace(other.trace) {}
+
+	constexpr void jump() noexcept { ++trace; }
+
+	std::uint64_t trace;
+};
+
+struct ExplicitCopyDeletedMoveStreamEngine
+{
+	explicit constexpr ExplicitCopyDeletedMoveStreamEngine(std::uint64_t seed) noexcept : trace(seed) {}
+	explicit constexpr ExplicitCopyDeletedMoveStreamEngine(
+		const ExplicitCopyDeletedMoveStreamEngine& other) noexcept
+		: trace(other.trace) {}
+	ExplicitCopyDeletedMoveStreamEngine(ExplicitCopyDeletedMoveStreamEngine&&) = delete;
+
+	constexpr void jump() noexcept { ++trace; }
+
+	std::uint64_t trace;
+};
+
 struct ImmovableStreamEngine
 {
     explicit constexpr ImmovableStreamEngine(std::uint64_t) noexcept {}
@@ -301,8 +326,133 @@ struct ThrowingLongJumpEngine : JumpAndLongJumpEngine
 };
 }
 
+namespace RandXTest::EngineContracts
+{
+inline constexpr int kRandIntLowerBound = 0;
+inline constexpr int kRandIntUpperBound = 9;
+inline constexpr std::size_t kSampleCount = 2;
+inline constexpr std::array<int, 3> kSamplePopulation{ 7, 11, 13 };
+
+struct ConstCallableEngine
+{
+    using result_type = std::uint64_t;
+
+    static constexpr result_type min() noexcept { return 0; }
+    static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
+    result_type operator()() const noexcept { return (*engine)(); }
+
+    RandX::Xoshiro256StarStar* engine;
+};
+
+struct CvCallableEngine
+{
+    using result_type = std::uint64_t;
+
+    static constexpr result_type min() noexcept { return 0; }
+    static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
+    result_type operator()() noexcept { return (*engine)(); }
+    result_type operator()() const noexcept { return (*engine)(); }
+    result_type operator()() volatile noexcept { return (*engine)(); }
+    result_type operator()() const volatile noexcept { return (*engine)(); }
+
+    RandX::Xoshiro256StarStar* engine;
+};
+
+struct CvDependentResultEngine
+{
+    using result_type = std::uint64_t;
+
+    static constexpr result_type min() noexcept { return 0; }
+    static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
+    result_type operator()() noexcept { return 0; }
+    unsigned int operator()() const noexcept { return 0; }
+};
+
+struct MissingResultTypeEngine
+{
+    static constexpr std::uint64_t min() noexcept { return 0; }
+    static constexpr std::uint64_t max() noexcept { return (std::numeric_limits<std::uint64_t>::max)(); }
+    std::uint64_t operator()() noexcept { return 0; }
+};
+
+template <class Engine, class = void>
+struct CanRandIntWithEngine : std::false_type {};
+
+template <class Engine>
+struct CanRandIntWithEngine<Engine, std::void_t<decltype(
+    RandX::RandInt(std::declval<Engine&>(), kRandIntLowerBound, kRandIntUpperBound))>> : std::true_type {};
+
+template <class Engine, class = void>
+struct CanRandSampleWithEngine : std::false_type {};
+
+template <class Engine>
+struct CanRandSampleWithEngine<Engine, std::void_t<decltype(
+    RandX::RandSample(
+        std::declval<Engine&>(),
+        std::declval<decltype(kSamplePopulation)&>(),
+        kSampleCount))>> : std::true_type {};
+}
+
 TEST_SUITE("公共/基础/引擎")
 {
+    TEST_CASE("显式引擎约束匹配实际 cv 调用对象")
+    {
+        using namespace RandXTest::EngineContracts;
+        using BuiltinEngine = RandX::Xoshiro256StarStar;
+
+        static_assert(CanRandIntWithEngine<BuiltinEngine>::value);
+        static_assert(CanRandSampleWithEngine<BuiltinEngine>::value);
+        static_assert(!CanRandIntWithEngine<const BuiltinEngine>::value);
+        static_assert(!CanRandSampleWithEngine<const BuiltinEngine>::value);
+        static_assert(CanRandIntWithEngine<const ConstCallableEngine>::value);
+        static_assert(CanRandSampleWithEngine<const ConstCallableEngine>::value);
+        static_assert(CanRandIntWithEngine<volatile CvCallableEngine>::value);
+        static_assert(CanRandSampleWithEngine<volatile CvCallableEngine>::value);
+        static_assert(CanRandIntWithEngine<const volatile CvCallableEngine>::value);
+        static_assert(CanRandSampleWithEngine<const volatile CvCallableEngine>::value);
+        static_assert(CanRandIntWithEngine<CvDependentResultEngine>::value);
+        static_assert(CanRandSampleWithEngine<CvDependentResultEngine>::value);
+        static_assert(!CanRandIntWithEngine<const CvDependentResultEngine>::value);
+        static_assert(!CanRandSampleWithEngine<const CvDependentResultEngine>::value);
+        static_assert(!CanRandIntWithEngine<MissingResultTypeEngine>::value);
+        static_assert(!CanRandSampleWithEngine<MissingResultTypeEngine>::value);
+
+        RandX::Xoshiro256StarStar constBacking{ RandXTest::TestConstants::kDefaultEngineTestSeed };
+        const auto constBackingState = constBacking.serialize();
+        const ConstCallableEngine constEngine{ &constBacking };
+        const int integer = RandX::RandInt(constEngine, kRandIntLowerBound, kRandIntUpperBound);
+        CHECK(integer >= kRandIntLowerBound);
+        CHECK(integer <= kRandIntUpperBound);
+        CHECK(constBacking.serialize() != constBackingState);
+
+        const auto& population = kSamplePopulation;
+        const auto preSampleState = constBacking.serialize();
+        const auto sample = RandX::RandSample(constEngine, population, kSampleCount);
+        CHECK(sample.size() == kSampleCount);
+        CHECK(sample[0] != sample[1]);
+        CHECK(std::find(population.begin(), population.end(), sample[0]) != population.end());
+        CHECK(std::find(population.begin(), population.end(), sample[1]) != population.end());
+        CHECK(constBacking.serialize() != preSampleState);
+
+        RandX::Xoshiro256StarStar mutableEngine{ RandXTest::TestConstants::kDefaultEngineTestSeed };
+        CHECK(RandX::RandInt(mutableEngine, kRandIntLowerBound, kRandIntUpperBound) >= kRandIntLowerBound);
+        CHECK(RandX::RandSample(mutableEngine, population, kSampleCount).size() == kSampleCount);
+
+        RandX::Xoshiro256StarStar volatileBacking{ RandXTest::TestConstants::kDefaultEngineTestSeed };
+        const auto volatileBackingState = volatileBacking.serialize();
+        volatile CvCallableEngine volatileEngine{ &volatileBacking };
+        CHECK(RandX::RandInt(volatileEngine, kRandIntLowerBound, kRandIntUpperBound) >= kRandIntLowerBound);
+        CHECK(RandX::RandSample(volatileEngine, population, kSampleCount).size() == kSampleCount);
+        CHECK(volatileBacking.serialize() != volatileBackingState);
+
+        RandX::Xoshiro256StarStar constVolatileBacking{ RandXTest::TestConstants::kDefaultEngineTestSeed };
+        const auto constVolatileBackingState = constVolatileBacking.serialize();
+        const volatile CvCallableEngine constVolatileEngine{ &constVolatileBacking };
+        CHECK(RandX::RandInt(constVolatileEngine, kRandIntLowerBound, kRandIntUpperBound) >= kRandIntLowerBound);
+        CHECK(RandX::RandSample(constVolatileEngine, population, kSampleCount).size() == kSampleCount);
+        CHECK(constVolatileBacking.serialize() != constVolatileBackingState);
+    }
+
     TEST_CASE("MakeStreamEngine 类型约束")
     {
         using namespace RandXTest::StreamContracts;
@@ -314,10 +464,18 @@ TEST_SUITE("公共/基础/引擎")
         static_assert(CanMakeStreamEngine<CopyOnlyStreamEngine>::value);
         static_assert(CanMakeStreamEngine<CopyOnlyDeletedMoveStreamEngine>::value);
         static_assert(CanMakeStreamEngine<MoveOnlyStreamEngine>::value);
+		static_assert(CanMakeStreamEngine<ExplicitMoveOnlyStreamEngine>::value);
+		static_assert(CanMakeStreamEngine<ExplicitCopyDeletedMoveStreamEngine>::value);
         static_assert(!CanMakeStreamEngine<ImmovableStreamEngine>::value);
         static_assert(std::is_constructible<CopyOnlyStreamEngine, CopyOnlyStreamEngine&&>::value);
         static_assert(!std::is_constructible<CopyOnlyDeletedMoveStreamEngine, CopyOnlyDeletedMoveStreamEngine&&>::value);
         static_assert(std::is_constructible<CopyOnlyDeletedMoveStreamEngine, CopyOnlyDeletedMoveStreamEngine&>::value);
+		static_assert(std::is_constructible<ExplicitMoveOnlyStreamEngine, ExplicitMoveOnlyStreamEngine&&>::value);
+		static_assert(!std::is_convertible<ExplicitMoveOnlyStreamEngine&&, ExplicitMoveOnlyStreamEngine>::value);
+		static_assert(!std::is_constructible<ExplicitCopyDeletedMoveStreamEngine,
+			ExplicitCopyDeletedMoveStreamEngine&&>::value);
+		static_assert(std::is_constructible<ExplicitCopyDeletedMoveStreamEngine,
+			ExplicitCopyDeletedMoveStreamEngine&>::value);
         static_assert(!CanMakeStreamEngine<NoSeedEngine>::value);
         static_assert(!CanMakeStreamEngine<NarrowingSeedEngine>::value);
         static_assert(!CanMakeStreamEngine<IntegerJumpEngine>::value);
@@ -333,10 +491,16 @@ TEST_SUITE("公共/基础/引擎")
         const auto copyOnlyDeletedMove = RandX::MakeStreamEngine<CopyOnlyDeletedMoveStreamEngine>(
             kSingleJumpStreamId, kReferenceSeed);
         const auto moveOnly = RandX::MakeStreamEngine<MoveOnlyStreamEngine>(kSingleJumpStreamId, kReferenceSeed);
+		const auto explicitMoveOnly = RandX::MakeStreamEngine<ExplicitMoveOnlyStreamEngine>(
+			kSingleJumpStreamId, kReferenceSeed);
+		const auto explicitCopyDeletedMove = RandX::MakeStreamEngine<ExplicitCopyDeletedMoveStreamEngine>(
+			kSingleJumpStreamId, kReferenceSeed);
 
         CHECK(copyOnly.trace == expectedTrace);
         CHECK(copyOnlyDeletedMove.trace == expectedTrace);
         CHECK(moveOnly.trace == expectedTrace);
+		CHECK(explicitMoveOnly.trace == expectedTrace);
+		CHECK(explicitCopyDeletedMove.trace == expectedTrace);
     }
 
     TEST_CASE("七种 PRNG 的种子与状态契约")

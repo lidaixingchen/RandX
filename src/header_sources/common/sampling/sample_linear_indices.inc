@@ -22,7 +22,7 @@
 				if (std::find(selected.begin(), selectedEnd, index) == selectedEnd)
 				{
 					selected[result.size()] = index;
-					result.push_back(first[static_cast<Diff>(index)]);
+					AppendSampleValue(result, first[static_cast<Diff>(index)]);
 				}
 			}
 			return result;

@@ -124,6 +124,11 @@
 
 	/// @}
 
+	template <std::integral T, detail::RandomEngine Engine>
+		requires (!std::same_as<std::remove_cv_t<T>, bool>)
+	[[nodiscard]]
+	inline T RandInt(Engine& engine, T min, T max);
+
 	// @randx-include ../common/convenience/rand_element_input.inc
 	/// @defgroup containers 容器操作
 	/// @brief RandElement / RandSample / RandShuffle / RandPermutation / RandFill / RandVector
@@ -134,7 +139,7 @@
 	/// @return 容器中随机选取的一个元素的引用
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container>
-		requires std::ranges::random_access_range<Container>
+		requires detail::IndexedRandomAccessContainer<Container>
 	[[nodiscard]]
 	inline decltype(auto) RandElement(Container& c)
 // @randx-include ../common/convenience/rand_element_body.inc
@@ -144,7 +149,7 @@
 	/// @return 容器中随机选取的一个元素的副本
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container>
-		requires std::ranges::random_access_range<Container>
+		requires detail::ValueReturningIndexedRandomAccessContainer<Container>
 	[[nodiscard]]
 	inline std::ranges::range_value_t<Container> RandElement(Container&& c)
 // @randx-include ../common/convenience/rand_element_body.inc
@@ -172,8 +177,7 @@
 	/// @throw std::invalid_argument 范围为空时抛出
 	template <std::input_iterator It, std::sentinel_for<It> Sentinel>
 		requires (!std::random_access_iterator<It> || !std::sized_sentinel_for<Sentinel, It>)
-			&& std::is_copy_constructible_v<std::iter_value_t<It>>
-			&& std::is_copy_assignable_v<std::iter_value_t<It>>
+			&& detail::ReservoirElementIterator<It>
 	[[nodiscard]]
 	inline std::iter_value_t<It> RandElement(It first, Sentinel last)
 	{
@@ -206,8 +210,7 @@
 	/// @return 随机选取的元素值
 	template <std::input_iterator It, std::sentinel_for<It> Sentinel, detail::RandomEngine Engine>
 		requires (!std::random_access_iterator<It> || !std::sized_sentinel_for<Sentinel, It>)
-			&& std::is_copy_constructible_v<std::iter_value_t<It>>
-			&& std::is_copy_assignable_v<std::iter_value_t<It>>
+			&& detail::ReservoirElementIterator<It>
 	[[nodiscard]]
 	inline std::iter_value_t<It> RandElement(Engine& engine, It first, Sentinel last)
 	{
@@ -530,6 +533,7 @@
 	/// @return 含 n 个随机选取元素的 vector
 	// 路径 1：随机访问迭代器（hash-set / 索引数组双分支）
 	template <std::random_access_iterator It, std::sentinel_for<It> Sentinel>
+		requires detail::RandomAccessSampleIterator<It>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<std::iter_value_t<It>>
 	RandSample(It first, Sentinel last, std::iter_difference_t<It> n)
@@ -550,7 +554,7 @@
 	/// @return 含 n 个随机选取元素的 vector
 	template <class Container>
 		requires std::ranges::random_access_range<const Container>
-			&& std::is_copy_constructible_v<std::ranges::range_value_t<const Container>>
+			&& detail::RandomAccessSampleIterator<std::ranges::iterator_t<const Container>>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(const Container& c, std::size_t n)
 	{
@@ -568,7 +572,7 @@
 	}
 
 	/// @brief 无放回抽样（输入迭代器版，reservoir sampling Algorithm R）
-	/// @note 元素须可复制构造和复制赋值
+	/// @note 元素须可由迭代器引用复制构造，并可由该引用赋值
 	/// @param first 范围起始迭代器
 	/// @param last 范围结束迭代器/哨兵
 	/// @param n 抽取数量
@@ -576,8 +580,7 @@
 	// 路径 2：输入迭代器（reservoir sampling, Algorithm R）
 	template <std::input_iterator It, std::sentinel_for<It> Sentinel>
 		requires (!std::random_access_iterator<It>)
-			&& std::is_copy_constructible_v<std::iter_value_t<It>>
-			&& std::is_copy_assignable_v<std::iter_value_t<It>>
+			&& detail::ReservoirSampleIterator<It>
 	[[nodiscard]]
 	inline std::vector<std::iter_value_t<It>>
 	RandSample(It first, Sentinel last, std::iter_difference_t<It> n)
@@ -595,6 +598,7 @@
 	/// @return 含 n 个随机选取元素的 vector
 	// 引擎重载 —— 随机访问迭代器
 	template <std::random_access_iterator It, std::sentinel_for<It> Sentinel, detail::RandomEngine Engine>
+		requires detail::RandomAccessSampleIterator<It>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<std::iter_value_t<It>>
 	RandSample(Engine& engine, It first, Sentinel last, std::iter_difference_t<It> n)
@@ -610,7 +614,7 @@
 	}
 
 	/// @brief 无放回抽样（指定引擎，输入迭代器版，reservoir sampling）
-	/// @note 元素须可复制构造和复制赋值
+	/// @note 元素须可由迭代器引用复制构造，并可由该引用赋值
 	/// @param engine 自定义随机数引擎
 	/// @param first 范围起始迭代器
 	/// @param last 范围结束迭代器/哨兵
@@ -619,8 +623,7 @@
 	// 引擎重载 —— 输入迭代器（reservoir）
 	template <std::input_iterator It, std::sentinel_for<It> Sentinel, detail::RandomEngine Engine>
 		requires (!std::random_access_iterator<It>)
-			&& std::is_copy_constructible_v<std::iter_value_t<It>>
-			&& std::is_copy_assignable_v<std::iter_value_t<It>>
+			&& detail::ReservoirSampleIterator<It>
 	[[nodiscard]]
 	inline std::vector<std::iter_value_t<It>>
 	RandSample(Engine& engine, It first, Sentinel last, std::iter_difference_t<It> n)
@@ -637,7 +640,7 @@
 	/// @return 含 n 个随机选取元素的 vector
 	template <detail::RandomEngine Engine, class Container>
 		requires std::ranges::random_access_range<const Container>
-			&& std::is_copy_constructible_v<std::ranges::range_value_t<const Container>>
+			&& detail::RandomAccessSampleIterator<std::ranges::iterator_t<const Container>>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(Engine& engine, const Container& c, std::size_t n)
 	{

@@ -23,6 +23,7 @@
 #include "doctest.h"
 #include <ranges>
 #include "../common/fixtures.hpp"
+#include "../fixtures/sampling_type_contracts.hpp"
 
 namespace RandXTest
 {
@@ -182,6 +183,16 @@ concept CanRangesRandSample = requires(Range& range, std::ranges::range_differen
     RandX::ranges::RandSample(range, count);
 };
 
+template <class Container>
+concept CanLvalueContainerRandElement = requires(Container& container) {
+    RandX::RandElement(container);
+};
+
+template <class Container>
+concept CanRvalueContainerRandElement = requires(Container&& container) {
+    RandX::RandElement(std::forward<Container>(container));
+};
+
 template <class Range, class T>
 concept CanRangesRandFill = requires(Range&& range, T minimum, T maximum) {
     RandX::ranges::RandFill(std::forward<Range>(range), minimum, maximum);
@@ -287,6 +298,42 @@ static_assert(CanRangesRandSample<CopyOnlyList>);
 #endif
 static_assert(CanRandElement<CopyOnlyList&>);
 static_assert(CanRangesRandElementWithEngine<CopyOnlyList&>);
+
+using ProxySampleIterator = SamplingTypeFixtures::ProxySampleIterator;
+using NonConvertibleProxyRange = SamplingTypeFixtures::NonConvertibleProxyRange;
+using HeterogeneousEndContainer = SamplingTypeFixtures::HeterogeneousEndContainer;
+using ReservoirProxyIterator = SamplingTypeFixtures::ReservoirProxyInputIterator;
+using ReservoirProxyRange = SamplingTypeFixtures::ReservoirProxyRange;
+static_assert(std::random_access_iterator<ProxySampleIterator>);
+static_assert(std::ranges::random_access_range<const NonConvertibleProxyRange>);
+static_assert(!std::is_convertible_v<
+    SamplingTypeFixtures::ProxySampleReadProxy,
+    SamplingTypeFixtures::ProxySampleValue>);
+static_assert(!CanIteratorRandSample<ProxySampleIterator>);
+static_assert(!CanIteratorRandSampleWithEngine<ProxySampleIterator>);
+static_assert(!CanContainerRandSample<NonConvertibleProxyRange>);
+static_assert(!CanContainerRandSampleWithEngine<NonConvertibleProxyRange>);
+static_assert(CanLvalueContainerRandElement<NonConvertibleProxyRange>);
+static_assert(!CanRvalueContainerRandElement<NonConvertibleProxyRange>);
+static_assert(CanLvalueContainerRandElement<HeterogeneousEndContainer>);
+static_assert(CanRvalueContainerRandElement<HeterogeneousEndContainer>);
+static_assert(!CanRandElement<NonConvertibleProxyRange&>);
+static_assert(!CanRangesRandElementWithEngine<NonConvertibleProxyRange&>);
+static_assert(CanIteratorRandSample<std::vector<bool>::const_iterator>);
+static_assert(CanIteratorRandSampleWithEngine<std::vector<bool>::const_iterator>);
+static_assert(CanContainerRandSample<std::vector<bool>>);
+static_assert(CanContainerRandSampleWithEngine<std::vector<bool>>);
+static_assert(CanRangesRandSample<std::vector<bool>>);
+static_assert(CanRandElement<std::vector<bool>&>);
+static_assert(CanRangesRandElementWithEngine<std::vector<bool>&>);
+static_assert(std::input_iterator<ReservoirProxyIterator>);
+static_assert(std::ranges::sized_range<ReservoirProxyRange>);
+static_assert(!std::is_copy_assignable_v<SamplingTypeFixtures::ReservoirProxyValue>);
+static_assert(CanIteratorRandSample<ReservoirProxyIterator>);
+static_assert(CanIteratorRandSampleWithEngine<ReservoirProxyIterator>);
+static_assert(CanRangesRandSample<ReservoirProxyRange>);
+static_assert(CanRandElement<ReservoirProxyRange&>);
+static_assert(CanRangesRandElementWithEngine<ReservoirProxyRange&>);
 
 #if defined(__SIZEOF_INT128__)
 using SignedWideInteger = __int128;
@@ -722,6 +769,57 @@ TEST_SUITE("专属/C++23/范围")
         CHECK((elem_eng >= 1 && elem_eng <= 4));
 
     }
+    TEST_CASE("ranges RandElement 显式引擎支持标准与外部引擎")
+    {
+        using namespace RandXTest::SamplingCompileChecks;
+        using ExternalEngine = ::SamplingExternalEngineFixtures::Engine;
+        using namespace RandXTest::SamplingTypeFixtures;
+        constexpr std::array<int, kSizedIndexedValueCount> population{
+            kFirstSizedIndexedValue, kSecondSizedIndexedValue, kThirdSizedIndexedValue};
+        const std::uint64_t seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+
+        std::mt19937_64 standardRandomAccessEngine{seed};
+        auto expectedStandardRandomAccessEngine = standardRandomAccessEngine;
+        const std::size_t expectedStandardRandomAccessIndex =
+            ExpectedRandElementRandomAccessIndex(expectedStandardRandomAccessEngine, population);
+        const int standardRandomAccessElement = RandX::ranges::RandElement(
+            standardRandomAccessEngine, population);
+        CHECK(standardRandomAccessElement == population[expectedStandardRandomAccessIndex]);
+        CHECK(std::find(population.begin(), population.end(), standardRandomAccessElement) != population.end());
+        CheckRandElementEngineState(standardRandomAccessEngine, expectedStandardRandomAccessEngine);
+
+        std::mt19937_64 standardInputEngine{seed};
+        auto expectedStandardInputEngine = standardInputEngine;
+        const int expectedStandardInputValue =
+            ExpectedRandElementInputValue(expectedStandardInputEngine, population);
+        std::list<int> standardInput{population.begin(), population.end()};
+        const int standardInputElement = RandX::ranges::RandElement(
+            standardInputEngine, standardInput);
+        CHECK(standardInputElement == expectedStandardInputValue);
+        CHECK(std::find(population.begin(), population.end(), standardInputElement) != population.end());
+        CheckRandElementEngineState(standardInputEngine, expectedStandardInputEngine);
+
+        ExternalEngine externalRandomAccessEngine{};
+        auto expectedExternalRandomAccessEngine = externalRandomAccessEngine;
+        const std::size_t expectedExternalRandomAccessIndex =
+            ExpectedRandElementRandomAccessIndex(expectedExternalRandomAccessEngine, population);
+        const int externalRandomAccessElement = RandX::ranges::RandElement(
+            externalRandomAccessEngine, population);
+        CHECK(externalRandomAccessElement == population[expectedExternalRandomAccessIndex]);
+        CHECK(std::find(population.begin(), population.end(), externalRandomAccessElement) != population.end());
+        CheckRandElementEngineState(externalRandomAccessEngine, expectedExternalRandomAccessEngine);
+
+        const ExternalEngine constInputEngine{};
+        const ExternalEngine expectedConstInputEngine{};
+        const int expectedConstInputValue =
+            ExpectedRandElementInputValue(expectedConstInputEngine, population);
+        std::list<int> constEngineInput{population.begin(), population.end()};
+        const int constInputElement = RandX::ranges::RandElement(
+            constInputEngine, constEngineInput);
+        CHECK(constInputElement == expectedConstInputValue);
+        CHECK(std::find(population.begin(), population.end(), constInputElement) != population.end());
+        CheckRandElementEngineState(constInputEngine, expectedConstInputEngine);
+    }
     TEST_CASE("空范围抛出 invalid_argument")
     {
         RandX::Reseed(RandXTest::TestConstants::kDefaultEngineTestSeed);
@@ -802,6 +900,97 @@ TEST_SUITE("专属/C++23/抽样")
         CHECK(rangeSelected.size() == rangeSample.size());
         for (const int value : rangeSample)
             CHECK(std::find(population.begin(), population.end(), value) != population.end());
+
+    }
+    TEST_CASE("RandSample 接受仅复制值的可转换代理迭代器与 ranges"
+        * doctest::skip(!RandXTest::SamplingTypeFixtures::kCopyOnlyVectorGrowthAvailable))
+    {
+        using namespace RandXTest::SamplingTypeFixtures;
+        using Value = CopyOnlyProxyValue;
+        using RandomAccessIterator = CopyOnlyProxyRandomAccessIterator;
+        using RandomAccessRange = CopyOnlyProxyRandomAccessRange;
+        using InputIterator = CopyOnlyProxyInputIterator;
+        using InputRange = CopyOnlyProxyInputRange;
+        constexpr std::size_t singleSampleCount = RandX::detail::SampleSingleValueCount;
+        constexpr std::size_t bitmapPopulationSize = static_cast<std::size_t>(RandX::detail::SampleBitmapThresholdK);
+
+        static_assert(std::random_access_iterator<RandomAccessIterator>);
+        static_assert(std::ranges::random_access_range<RandomAccessRange>);
+        static_assert(std::input_iterator<InputIterator>);
+        static_assert(std::ranges::input_range<InputRange>);
+        static_assert(std::is_copy_constructible_v<Value>);
+        static_assert(!std::is_move_constructible_v<Value>);
+        static_assert(std::convertible_to<CopyOnlyProxyReadProxy, Value>);
+#if !defined(_MSVC_STL_VERSION)
+        RandomAccessRange randomAccessPopulation(bitmapPopulationSize);
+        const auto rangesSample = RandX::ranges::RandSample(
+            randomAccessPopulation, static_cast<std::ptrdiff_t>(singleSampleCount));
+        REQUIRE(rangesSample.size() == singleSampleCount);
+        CHECK(rangesSample.front().value >= 0);
+        CHECK(static_cast<std::size_t>(rangesSample.front().value) < bitmapPopulationSize);
+
+        RandX::Xoshiro256StarStar engine(RandXTest::TestConstants::kDefaultEngineTestSeed);
+        const auto explicitSample = RandX::RandSample(
+            engine, randomAccessPopulation.begin(), randomAccessPopulation.end(),
+            static_cast<std::ptrdiff_t>(singleSampleCount));
+        REQUIRE(explicitSample.size() == singleSampleCount);
+        CHECK(static_cast<std::size_t>(explicitSample.front().value) < bitmapPopulationSize);
+
+        InputRange inputPopulation(kSizedIndexedValueCount);
+        const auto inputRangesSample = RandX::ranges::RandSample(
+            inputPopulation, static_cast<std::ptrdiff_t>(singleSampleCount));
+        REQUIRE(inputRangesSample.size() == singleSampleCount);
+        CHECK((inputRangesSample.front().value >= 0
+            && static_cast<std::size_t>(inputRangesSample.front().value) < kSizedIndexedValueCount));
+#endif
+    }
+    TEST_CASE("ranges 抽样支持异型终点并保留 vector<bool> 代理引用")
+    {
+        using NonConvertibleProxyRange = RandXTest::SamplingTypeFixtures::NonConvertibleProxyRange;
+        using HeterogeneousEndContainer = RandXTest::SamplingTypeFixtures::HeterogeneousEndContainer;
+        NonConvertibleProxyRange proxyRange;
+        const auto proxy = RandX::RandElement(proxyRange);
+        REQUIRE(proxy.source != nullptr);
+        CHECK((proxy.source->value == RandXTest::SamplingTypeFixtures::kFirstSizedIndexedValue
+            || proxy.source->value == RandXTest::SamplingTypeFixtures::kSecondSizedIndexedValue
+            || proxy.source->value == RandXTest::SamplingTypeFixtures::kThirdSizedIndexedValue));
+
+        HeterogeneousEndContainer heterogeneousEnd;
+        const auto indexedHeterogeneousElement = RandX::RandElement(heterogeneousEnd);
+        const auto iteratorSample = RandX::RandSample(
+            heterogeneousEnd.begin(), heterogeneousEnd.end(), std::ptrdiff_t{2});
+        const auto containerSample = RandX::RandSample(heterogeneousEnd, std::size_t{2});
+        const auto rangesSample = RandX::ranges::RandSample(heterogeneousEnd, std::ptrdiff_t{2});
+        CHECK(iteratorSample.size() == 2);
+        CHECK(containerSample.size() == 2);
+        CHECK(rangesSample.size() == 2);
+        CHECK((indexedHeterogeneousElement == RandXTest::SamplingTypeFixtures::kFirstSizedIndexedValue
+            || indexedHeterogeneousElement == RandXTest::SamplingTypeFixtures::kSecondSizedIndexedValue
+            || indexedHeterogeneousElement == RandXTest::SamplingTypeFixtures::kThirdSizedIndexedValue));
+
+        std::vector<bool> population{true, false, true, false};
+        const auto randomAccessSample = RandX::RandSample(population, std::size_t{2});
+        const auto rangesSampledBools = RandX::ranges::RandSample(population, std::ptrdiff_t{2});
+        const bool rangesElement = RandX::ranges::RandElement(population);
+        RandX::Xoshiro256StarStar engine(RandXTest::TestConstants::kDefaultEngineTestSeed);
+        const auto engineRangesElement = RandX::ranges::RandElement(engine, population);
+        CHECK(randomAccessSample.size() == 2);
+        CHECK(rangesSampledBools.size() == 2);
+        CHECK((rangesElement == true || rangesElement == false));
+        CHECK((engineRangesElement == true || engineRangesElement == false));
+
+        RandXTest::SamplingTypeFixtures::ReservoirProxyRange inputProxyRange;
+        const auto rangesInputProxySample = RandX::ranges::RandSample(
+            inputProxyRange, std::ptrdiff_t{1});
+        const auto rangesInputProxyElement = RandX::ranges::RandElement(inputProxyRange);
+        const auto engineRangesInputProxyElement = RandX::ranges::RandElement(engine, inputProxyRange);
+        REQUIRE(rangesInputProxySample.size() == 1);
+        CHECK((rangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kFirstSizedIndexedValue
+            || rangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kSecondSizedIndexedValue
+            || rangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kThirdSizedIndexedValue));
+        CHECK((engineRangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kFirstSizedIndexedValue
+            || engineRangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kSecondSizedIndexedValue
+            || engineRangesInputProxyElement.value == RandXTest::SamplingTypeFixtures::kThirdSizedIndexedValue));
 
     }
     TEST_CASE("RandSample 实际实例化独立哨兵默认与显式入口")

@@ -93,10 +93,11 @@ namespace detail
 	{
 		Engine engine{ seed };
 		ApplyStreamIdJumps(engine, streamId);
-		if constexpr (std::is_constructible<Engine, Engine&&>::value)
+		if constexpr (std::is_convertible_v<Engine&&, Engine>)
 			return engine;
+		else if constexpr (std::is_constructible_v<Engine, Engine&&>)
+			return Engine(std::move(engine));
 		else
-			// 被删除的移动构造会阻断右值构造，此时从局部左值复制。
-			return static_cast<Engine&>(engine);
+			return Engine(static_cast<Engine&>(engine));
 	}
 }

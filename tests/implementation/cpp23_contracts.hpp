@@ -46,9 +46,12 @@ TEST_SUITE("内部/C++23引擎概念")
         RandX::Reseed(RandXTest::TestConstants::kDefaultEngineTestSeed);
         static_assert(RandX::detail::RandomEngine<RandX::Xoshiro256StarStar>);
         static_assert(RandX::detail::RandomEngine<RandX::Xoshiro256StarStar&>);
-        static_assert(RandX::detail::RandomEngine<const RandX::Xoshiro256StarStar&>);
+        static_assert(!RandX::detail::RandomEngine<const RandX::Xoshiro256StarStar&>);
+        static_assert(!RandX::detail::RandomEngine<volatile RandX::Xoshiro256StarStar&>);
+        static_assert(!RandX::detail::RandomEngine<const volatile RandX::Xoshiro256StarStar&>);
         static_assert(RandX::detail::RandomEngine<decltype(RandX::DefaultEngine())>);
         static_assert(RandX::detail::is_random_engine_v<RandX::Xoshiro256StarStar&>);
+        static_assert(!RandX::detail::is_random_engine_v<const RandX::Xoshiro256StarStar&>);
         static_assert(RandX::detail::IsFull64BitEngine<RandX::Xoshiro256StarStar>);
         static_assert(RandX::detail::IsFull64BitEngine<RandX::Xoshiro256StarStar&>);
         static_assert(RandX::detail::IsFull32BitEngine<RandX::Xoshiro128StarStar>);

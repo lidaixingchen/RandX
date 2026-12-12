@@ -1861,11 +1861,12 @@ namespace detail
 	{
 		Engine engine{ seed };
 		ApplyStreamIdJumps(engine, streamId);
-		if constexpr (std::is_constructible<Engine, Engine&&>::value)
+		if constexpr (std::is_convertible_v<Engine&&, Engine>)
 			return engine;
+		else if constexpr (std::is_constructible_v<Engine, Engine&&>)
+			return Engine(std::move(engine));
 		else
-			// 被删除的移动构造会阻断右值构造，此时从局部左值复制。
-			return static_cast<Engine&>(engine);
+			return Engine(static_cast<Engine&>(engine));
 	}
 }
 
@@ -1923,11 +1924,125 @@ namespace detail
 			decltype(std::begin(std::declval<C&>())),
 			decltype(std::end(std::declval<C&>())),
 			decltype(std::size(std::declval<C&>()))>>
-			: is_random_access_iterator<decltype(std::begin(std::declval<C&>()))> {};
+			: std::bool_constant<
+				is_random_access_iterator<decltype(std::begin(std::declval<C&>()))>::value &&
+				std::is_same_v<
+					decltype(std::begin(std::declval<C&>())),
+					decltype(std::end(std::declval<C&>()))>> {};
 
 		template <class C>
 		inline constexpr bool is_random_access_container_v =
 			is_random_access_container<C>::value;
+
+		template <class It, class = void>
+		struct is_random_access_sample_iterator : std::false_type {};
+
+		template <class It>
+		struct is_random_access_sample_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			typename std::iterator_traits<It>::difference_type,
+			decltype(*std::declval<It&>()),
+			decltype(std::declval<It&>()[
+				std::declval<typename std::iterator_traits<It>::difference_type>()])>>
+			: std::bool_constant<
+				is_random_access_iterator_v<It> &&
+				std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(*std::declval<It&>()),
+					typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(std::declval<It&>()[
+						std::declval<typename std::iterator_traits<It>::difference_type>()]),
+					typename std::iterator_traits<It>::value_type>> {};
+
+		template <class It>
+		inline constexpr bool is_random_access_sample_iterator_v =
+			is_random_access_sample_iterator<It>::value;
+
+		template <class It, class = void>
+		struct is_reservoir_sample_iterator : std::false_type {};
+
+		template <class It>
+		struct is_reservoir_sample_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			decltype(*std::declval<It&>())>>
+			: std::bool_constant<
+				is_input_iterator_v<It> &&
+				std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type> &&
+				std::is_convertible_v<
+					decltype(*std::declval<It&>()),
+					typename std::iterator_traits<It>::value_type> &&
+				std::is_assignable_v<
+					typename std::iterator_traits<It>::value_type&,
+					decltype(*std::declval<It&>())>> {};
+
+		template <class It>
+		inline constexpr bool is_reservoir_sample_iterator_v =
+			is_reservoir_sample_iterator<It>::value;
+
+		template <class It, class = void>
+		struct is_reservoir_element_iterator : std::false_type {};
+
+		template <class It>
+		struct is_reservoir_element_iterator<It, std::void_t<
+			typename std::iterator_traits<It>::value_type,
+			decltype(*std::declval<It&>())>>
+			: std::bool_constant<
+				is_reservoir_sample_iterator_v<It> &&
+				(std::is_convertible_v<
+					typename std::iterator_traits<It>::value_type&&,
+					typename std::iterator_traits<It>::value_type> ||
+				std::is_convertible_v<
+					const typename std::iterator_traits<It>::value_type&,
+					typename std::iterator_traits<It>::value_type>)> {};
+
+		template <class It>
+		inline constexpr bool is_reservoir_element_iterator_v =
+			is_reservoir_element_iterator<It>::value;
+
+		template <class C, class = void>
+		struct is_random_access_sample_container : std::false_type {};
+
+		template <class C>
+		struct is_random_access_sample_container<C, std::void_t<
+			decltype(std::begin(std::declval<C&>()))>>
+			: std::bool_constant<
+				is_random_access_container_v<C> &&
+				is_random_access_sample_iterator_v<decltype(std::begin(std::declval<C&>()))>> {};
+
+		template <class C>
+		inline constexpr bool is_random_access_sample_container_v =
+			is_random_access_sample_container<C>::value;
+
+		template <class C, class = void>
+		struct is_indexable_random_access_container : std::false_type {};
+
+		template <class C>
+		struct is_indexable_random_access_container<C, std::void_t<
+			decltype(std::size(std::declval<C&>())),
+			decltype(std::declval<C&>()[std::declval<std::size_t>()])>>
+			: std::bool_constant<is_random_access_container_v<C>> {};
+
+		template <class C>
+		inline constexpr bool is_indexable_random_access_container_v =
+			is_indexable_random_access_container<C>::value;
+
+		template <class C, class = void>
+		struct is_value_returning_random_access_container : std::false_type {};
+
+		template <class C>
+		struct is_value_returning_random_access_container<C, std::void_t<
+			typename std::iterator_traits<decltype(std::begin(std::declval<C&>()))>::value_type,
+			decltype(std::declval<C&>()[std::declval<std::size_t>()])>>
+			: std::bool_constant<
+				is_indexable_random_access_container_v<C> &&
+				std::is_convertible_v<
+					decltype(std::declval<C&>()[std::declval<std::size_t>()]),
+					typename std::iterator_traits<decltype(std::begin(std::declval<C&>()))>::value_type>> {};
+
+		template <class C>
+		inline constexpr bool is_value_returning_random_access_container_v =
+			is_value_returning_random_access_container<C>::value;
 
 		template <class E, class = void>
 		struct has_result_type : std::false_type {};
@@ -1962,7 +2077,7 @@ namespace detail
 				(E::min() < E::max())> {};
 
 		template <class E>
-		struct is_random_engine : has_min_max<std::remove_cv_t<std::remove_reference_t<E>>> {};
+		struct is_random_engine : has_min_max<std::remove_reference_t<E>> {};
 
 		template <class E>
 		inline constexpr bool is_random_engine_v = is_random_engine<E>::value;
@@ -2786,6 +2901,13 @@ namespace detail
 		return charset[dist(engine)];
 	}
 
+	template <class T, class Engine,
+		std::enable_if_t<std::is_integral_v<T>
+			&& !std::is_same_v<std::remove_cv_t<T>, bool>
+			&& detail::is_random_engine_v<Engine>>* = nullptr>
+	[[nodiscard]]
+	inline T RandInt(Engine& engine, T min, T max);
+
 	namespace detail
 	{
 		template <class T, class Diff, class It, class Sentinel, class GetEngine>
@@ -2843,7 +2965,7 @@ namespace detail
 	/// @return 容器中随机选取的一个元素的引用
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<Container>>* = nullptr>
+		std::enable_if_t<detail::is_indexable_random_access_container_v<Container>>* = nullptr>
 	[[nodiscard]]
 	inline decltype(auto) RandElement(Container& c)
 	{
@@ -2857,7 +2979,7 @@ namespace detail
 	/// @return 容器中随机选取的一个元素的副本
 	/// @throw std::invalid_argument 容器为空时抛出
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<std::decay_t<Container>>>* = nullptr>
+		std::enable_if_t<detail::is_value_returning_random_access_container_v<Container>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<decltype(std::begin(std::declval<Container&>()))>::value_type RandElement(Container&& c)
 	{
@@ -2889,10 +3011,8 @@ namespace detail
 	/// @return 随机选取的元素值
 	/// @throw std::invalid_argument 范围为空时抛出
 	template <class It,
-		std::enable_if_t<detail::is_input_iterator_v<It>
-			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+		std::enable_if_t<!detail::is_random_access_iterator_v<It>
+			&& detail::is_reservoir_element_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<It>::value_type RandElement(It first, It last)
 	{
@@ -2925,10 +3045,8 @@ namespace detail
 	/// @param last 范围结束迭代器
 	/// @return 随机选取的元素值
 	template <class It, class Engine,
-		std::enable_if_t<detail::is_input_iterator_v<It>
-			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>
+		std::enable_if_t<!detail::is_random_access_iterator_v<It>
+			&& detail::is_reservoir_element_iterator_v<It>
 			&& detail::is_random_engine_v<Engine>>* = nullptr>
 	[[nodiscard]]
 	inline typename std::iterator_traits<It>::value_type RandElement(Engine& engine, It first, It last)
@@ -2957,7 +3075,7 @@ namespace detail
 	[[nodiscard]]
 	inline T StableAffineTransform(T location, T scale, T unitSample) noexcept
 	{
-		if (!std::isfinite(unitSample))
+		if (unitSample == T{0} || !std::isfinite(unitSample))
 			return std::fma(scale, unitSample, location);
 
 		int scaleExponent = 0;
@@ -3594,7 +3712,7 @@ namespace detail
 	/// @param max 上界（含）
 	/// @return 均匀分布于 [min, max] 的随机整数
 	template <class T, class Engine,
-		std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool> && detail::is_random_engine_v<Engine>>* = nullptr>
+		std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<std::remove_cv_t<T>, bool> && detail::is_random_engine_v<Engine>>*>
 	[[nodiscard]]
 	inline T RandInt(Engine& engine, T min, T max)
 	{
@@ -3943,6 +4061,18 @@ namespace detail
 		inline constexpr std::uint64_t SampleBitmapThresholdK = HashSetThresholdK * SampleBitmapWordBits;
 		inline constexpr std::uint64_t SampleBitmapDensityDivisor = 2;
 
+		template <class T, class Source>
+		inline void AppendSampleValue(std::vector<T>& output, Source&& source)
+		{
+			if constexpr (std::is_move_constructible_v<T>)
+				output.push_back(std::forward<Source>(source));
+			else
+			{
+				const T& copy = std::forward<Source>(source);
+				output.push_back(copy);
+			}
+		}
+
 		RANDX_DETAIL_SAMPLE_INLINE bool IsEmptySampleRequest(std::size_t count) noexcept
 		{
 			return count == 0;
@@ -3984,7 +4114,7 @@ namespace detail
 				if ((word & mask) == 0)
 				{
 					word |= mask;
-					result.push_back(first[static_cast<Diff>(index)]);
+					AppendSampleValue(result, first[static_cast<Diff>(index)]);
 				}
 			}
 			return result;
@@ -4053,7 +4183,7 @@ namespace detail
 				if (std::find(selected.begin(), selectedEnd, index) == selectedEnd)
 				{
 					selected[result.size()] = index;
-					result.push_back(first[static_cast<Diff>(index)]);
+					AppendSampleValue(result, first[static_cast<Diff>(index)]);
 				}
 			}
 			return result;
@@ -4079,7 +4209,7 @@ namespace detail
 			std::vector<T> all;
 			all.reserve(static_cast<std::size_t>(size));
 			for (Diff i = 0; i < size; ++i)
-				all.push_back(first[i]);
+				AppendSampleValue(all, first[i]);
 			return all;
 		}
 
@@ -4096,7 +4226,7 @@ namespace detail
 			{
 				const std::uint64_t idx = dist(engine);
 				if (selected.insert(idx).second)
-					result.push_back(first[static_cast<Diff>(idx)]);
+					AppendSampleValue(result, first[static_cast<Diff>(idx)]);
 			}
 			return result;
 		}
@@ -4121,7 +4251,7 @@ namespace detail
 			std::vector<T> result;
 			result.reserve(count);
 			for (std::size_t i = 0; i < count; ++i)
-				result.push_back(first[static_cast<Diff>(indices[i])]);
+				AppendSampleValue(result, first[static_cast<Diff>(indices[i])]);
 			return result;
 		}
 
@@ -4155,7 +4285,7 @@ namespace detail
 					{
 						std::vector<T> all;
 						all.reserve(SampleSingleValueCount);
-						all.push_back(first[Diff{0}]);
+						AppendSampleValue(all, first[Diff{0}]);
 						return all;
 					}
 				}
@@ -4200,7 +4330,7 @@ namespace detail
 			{
 				if (count == maxCount)
 					throw std::length_error("SampleReservoir: range exceeds count capacity");
-				reservoir.push_back(*first);
+				AppendSampleValue(reservoir, *first);
 				++first;
 				++count;
 			}
@@ -4230,7 +4360,7 @@ namespace detail
 
 	// 路径 1：随机访问迭代器（hash-set / 索引数组双分支）
 	template <class It,
-		std::enable_if_t<detail::is_random_access_iterator_v<It>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -4246,12 +4376,11 @@ namespace detail
 	}
 
 	// 路径 2：输入迭代器（reservoir sampling, Algorithm R）
-	// 元素须可复制构造和复制赋值。
+	// 元素须可由迭代器引用复制构造，并可由该引用赋值。
 	template <class It,
 		std::enable_if_t<detail::is_input_iterator_v<It>
 			&& !detail::is_random_access_iterator_v<It>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+			&& detail::is_reservoir_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -4263,7 +4392,7 @@ namespace detail
 
 	// 引擎重载 —— 随机访问迭代器
 	template <class It, class Engine,
-		std::enable_if_t<detail::is_random_access_iterator_v<It> && detail::is_random_engine_v<Engine>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_iterator_v<It> && detail::is_random_engine_v<Engine>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(Engine& engine, It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -4279,13 +4408,12 @@ namespace detail
 	}
 
 	// 引擎重载 —— 输入迭代器（reservoir）
-	// 元素须可复制构造和复制赋值。
+	// 元素须可由迭代器引用复制构造，并可由该引用赋值。
 	template <class It, class Engine,
 		std::enable_if_t<detail::is_input_iterator_v<It>
 			&& !detail::is_random_access_iterator_v<It>
 			&& detail::is_random_engine_v<Engine>
-			&& std::is_copy_constructible_v<typename std::iterator_traits<It>::value_type>
-			&& std::is_copy_assignable_v<typename std::iterator_traits<It>::value_type>>* = nullptr>
+			&& detail::is_reservoir_sample_iterator_v<It>>* = nullptr>
 	[[nodiscard]]
 	inline std::vector<typename std::iterator_traits<It>::value_type>
 	RandSample(Engine& engine, It first, It last, typename std::iterator_traits<It>::difference_type n)
@@ -4300,7 +4428,7 @@ namespace detail
 	/// @param n 抽取数量（若 n >= 容器大小则返回全部元素的副本）
 	/// @return 含 n 个随机选取元素的 vector
 	template <class Container,
-		std::enable_if_t<detail::is_random_access_container_v<const Container>>* = nullptr>
+		std::enable_if_t<detail::is_random_access_sample_container_v<const Container>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(const Container& c, std::size_t n)
 	{
@@ -4335,7 +4463,7 @@ namespace detail
 	/// @param n 抽取数量
 	/// @return 含 n 个随机选取元素的 vector
 	template <class Engine, class Container,
-		std::enable_if_t<detail::is_random_engine_v<Engine> && detail::is_random_access_container_v<const Container>>* = nullptr>
+		std::enable_if_t<detail::is_random_engine_v<Engine> && detail::is_random_access_sample_container_v<const Container>>* = nullptr>
 	[[nodiscard]]
 	RANDX_DETAIL_SAMPLE_INLINE auto RandSample(Engine& engine, const Container& c, std::size_t n)
 	{
