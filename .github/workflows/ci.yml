@@ -1043,8 +1043,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          cl /nologo /std:c++23preview /permissive- /utf-8 /EHsc /O2 /Fe:gen_parity_cpp23.exe gen_parity_sequences.cpp || exit /b 1
-          cl /nologo /std:c++17 /permissive- /utf-8 /EHsc /O2 /DRANDX_PARITY_CPP17 /Fe:gen_parity_cpp17.exe gen_parity_sequences.cpp
+          cl /nologo /std:c++23preview /permissive- /utf-8 /EHsc /O2 /I . /Fe:gen_parity_cpp23.exe gen_parity_sequences.cpp || exit /b 1
+          cl /nologo /std:c++17 /permissive- /utf-8 /EHsc /O2 /I . /DRANDX_PARITY_CPP17 /Fe:gen_parity_cpp17.exe gen_parity_sequences.cpp
       - name: 用 GCC 或 Apple Clang 构建双标准序列生成器
         if: runner.os != 'Windows'
         env:
