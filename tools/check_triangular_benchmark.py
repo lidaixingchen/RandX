@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from compare_benchmark import BenchmarkDataError, benchmark_name, parse_results
+from compare_benchmark import BenchmarkDataError, benchmark_name, parse_results, read_benchmark_data
 
 SCENARIOS = ("symmetric", "left_skewed", "right_skewed", "minimum_endpoint", "maximum_endpoint", "degenerate")
 EXPECTED_CALLS = {
@@ -45,7 +44,7 @@ def main() -> int:
     parser.add_argument("--repetitions", type=int, required=True)
     args = parser.parse_args()
     try:
-        check_results(json.loads(args.input.read_text(encoding="utf-8")), args.repetitions)
+        check_results(read_benchmark_data(args.input), args.repetitions)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"三角分布基准验证失败：{error}")
         return 1

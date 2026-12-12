@@ -6,9 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import subprocess
 from pathlib import Path
+
+from compare_benchmark import read_benchmark_data
 
 ENGINES: tuple[str, ...] = ("xoshiro256ss", "xoroshiro128ss", "xoshiro128ss")
 SEED: int = 0x4D595DF4D0F33173
@@ -109,7 +110,7 @@ def main() -> int:
          f"--benchmark_out={output_dir / 'steady.json'}"], check=True,
     )
     steady_path: Path = output_dir / "steady.json"
-    steady: dict = json.loads(steady_path.read_text(encoding="mbcs" if os.name == "nt" else "utf-8"))
+    steady: dict = read_benchmark_data(steady_path)
     validate_steady_report(steady, int(policy["repetitions"]))
     steady_path.write_text(json.dumps(steady, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     observations: list[dict] = []

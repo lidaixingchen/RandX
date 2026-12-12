@@ -159,6 +159,8 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_validate_installed_consumers.py' -v
       - name: Run stream observation record tests
         run: python3 -m unittest discover -s tools -p 'test_observe_stream_initialization.py' -v
+      - name: 测试双标准公共接口观测核对
+        run: python3 -m unittest discover -s tools -p 'test_check_public_api_benchmark.py' -v
 
   gcc:
     needs: [header-generation-ubuntu, header-generation-windows]
@@ -1066,6 +1068,7 @@ jobs:
           "$CXX" -std=c++23 -O2 -Wall -Wextra -I . -o gen_parity_cpp23 gen_parity_sequences.cpp "${libs[@]}"
           "$CXX" -std=c++17 -O2 -Wall -Wextra -I . -DRANDX_PARITY_CPP17 -o gen_parity_cpp17 gen_parity_sequences.cpp "${libs[@]}"
       - name: 逐字节对照同一工具链的双标准输出
+        timeout-minutes: 3
         shell: bash
         run: |
           ./gen_parity_cpp23 > seq_cpp23.txt

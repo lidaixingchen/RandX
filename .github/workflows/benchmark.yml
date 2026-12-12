@@ -33,6 +33,8 @@ on:
       - 'tools/run_integer_benchmark_pair.py'
       - 'tools/test_run_integer_benchmark_pair.py'
       - 'tools/check_triangular_benchmark.py'
+      - 'tools/check_public_api_benchmark.py'
+      - 'tools/test_check_public_api_benchmark.py'
       - 'tools/observe_stream_initialization.py'
       - 'tools/test_check_triangular_benchmark.py'
       - '.github/workflows/benchmark.yml'
@@ -68,6 +70,8 @@ on:
       - 'tools/run_integer_benchmark_pair.py'
       - 'tools/test_run_integer_benchmark_pair.py'
       - 'tools/check_triangular_benchmark.py'
+      - 'tools/check_public_api_benchmark.py'
+      - 'tools/test_check_public_api_benchmark.py'
       - 'tools/observe_stream_initialization.py'
       - 'tools/test_check_triangular_benchmark.py'
       - '.github/workflows/benchmark.yml'
@@ -197,17 +201,22 @@ jobs:
           cmake --build build/triangular --target randx_public_api_observation --parallel 1
           mkdir -p build/triangular/public-api
           for standard in cpp17 cpp23; do
-            build/triangular/randx_public_api_observation_${standard} \
+            binary="build/triangular/randx_public_api_observation_${standard}"
+            "$binary" --benchmark_list_tests=true > "build/triangular/public-api/${standard}.txt"
+            "$binary" \
               --benchmark_min_time='${{ steps.protocol.outputs.min_time }}' \
               --benchmark_repetitions='${{ steps.protocol.outputs.repetitions }}' \
               --benchmark_out="build/triangular/public-api/${standard}.json" --benchmark_out_format=json
           done
+          python tools/check_public_api_benchmark.py build/triangular/public-api \
+            --repetitions='${{ steps.protocol.outputs.repetitions }}'
       - name: 上传公共接口观测数据
         uses: actions/upload-artifact@v4
         with:
           name: public-api-observations
           path: |
             build/triangular/public-api/*.json
+            build/triangular/public-api/*.txt
             build/triangular/*.txt
             build/triangular/compile_commands.json
           if-no-files-found: error

@@ -389,6 +389,8 @@ class WorkflowContractTests(unittest.TestCase):
             "benchmarks/**",
             "tools/run_integer_benchmark_pair.py",
             "tools/test_run_integer_benchmark_pair.py",
+            "tools/check_public_api_benchmark.py",
+            "tools/test_check_public_api_benchmark.py",
         ):
             self.assertEqual(benchmark_workflow.count(f"      - '{path}'"), 2)
         self.assertEqual(ci_workflow.count("      - 'tools/**'"), 2)
@@ -421,13 +423,15 @@ class WorkflowContractTests(unittest.TestCase):
         workflow: str = workflow_path.read_text(encoding="utf-8")
         observation: str = workflow.split("  benchmark_plan:\n", maxsplit=1)[0]
         self.assertIn("--target randx_public_api_observation", observation)
-        self.assertRegex(observation, r"for standard in cpp17 cpp23; do\s+build/triangular/randx_public_api_observation_\$\{standard\}")
+        self.assertIn("for standard in cpp17 cpp23; do", observation)
         command: str = observation.split("randx_public_api_observation_${standard}", maxsplit=1)[1]
         self.assertIn("--benchmark_min_time='${{ steps.protocol.outputs.min_time }}'", command)
         self.assertIn("--benchmark_repetitions='${{ steps.protocol.outputs.repetitions }}'", command)
         self.assertIn("build/triangular/public-api/${standard}.json", command)
         self.assertIn("name: public-api-observations", command)
         self.assertIn("build/triangular/public-api/*.json", command)
+        self.assertIn("--benchmark_list_tests=true", command)
+        self.assertIn("python tools/check_public_api_benchmark.py build/triangular/public-api", command)
 
     def test_gate_failure_explains_how_to_rerun_the_plan_and_measurements(self) -> None:
         workflow_path: Path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "benchmark.yml"

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -131,12 +132,23 @@ def parse_results(data: dict[str, Any], source: str = "<memory>") -> dict[str, d
     return median_entries
 
 
+def read_benchmark_data(path: str | Path) -> dict[str, Any]:
+    """读取基准 JSON。Windows 版 Google Benchmark 可按系统代码页写入主机名。"""
+    content = Path(path).read_bytes()
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        if os.name != "nt":
+            raise
+        text = content.decode("mbcs")
+    return json.loads(text)
+
+
 def load_results(path: str | Path) -> dict[str, dict[str, Any]]:
     """加载并验证 Google Benchmark JSON 文件。"""
     source: str = str(path)
     try:
-        with open(path, encoding="utf-8") as result_file:
-            data: Any = json.load(result_file)
+        data = read_benchmark_data(path)
     except OSError as error:
         raise BenchmarkDataError(f"无法读取文件 {source}: {error}") from error
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
