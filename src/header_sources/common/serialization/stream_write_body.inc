@@ -11,11 +11,14 @@
 
 		const auto space = os.widen(' ');
 		const auto state = engine.serialize();
-		for (std::size_t i = 0; i < state.size(); ++i)
+		detail::WithStreamStateFields(os, [&](auto& fields)
 		{
-			if (i != 0) os << space;
-			os << state[i];
-		}
+			for (std::size_t i = 0; i < state.size(); ++i)
+			{
+				if (i != 0) fields << space;
+				fields << state[i];
+			}
+		});
 
 		return os;
 	}

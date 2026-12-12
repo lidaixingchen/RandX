@@ -23,6 +23,8 @@
 	namespace detail
 	{
 // @randx-include ../common/serialization/stream_format_guard_definition.inc
+
+// @randx-include ../common/serialization/stream_state_fields.inc
 	}
 
 	// ========================================================================

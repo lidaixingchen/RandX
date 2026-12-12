@@ -10,9 +10,12 @@
 
 		typename Engine::state_type state{};
 		std::size_t i = 0;
-		for (; i < state.size() && (is >> state[i]); ++i)
+		detail::WithStreamStateFields(is, [&](auto& fields)
 		{
-		}
+			for (; i < state.size() && (fields >> state[i]); ++i)
+			{
+			}
+		});
 
 		if (i == state.size() && EngineStateTraits<std::remove_cv_t<Engine>>::IsValid(state))
 		{

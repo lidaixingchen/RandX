@@ -532,7 +532,9 @@ std::basic_istream<CharT, Traits>& operator>>(std::basic_istream<CharT, Traits>&
 
 两版本的流接口要求状态为非空 `std::array<uint32_t, N>` 或 `std::array<uint64_t, N>`，`serialize() const` 精确返回该状态类型，`deserialize` 可接收状态左值并精确返回 `void`。自定义引擎迁移时须满足这些签名与状态条件；该约束收紧按破坏性变更管理。
 
-格式为空格分隔的十进制状态字。SplitMix64 通过标量 `serialize()`／`deserialize()` 保存恢复状态，ChaCha20 不提供这些流接口。流式输入失败时设置 failbit 并保留原引擎状态；状态有效性按各引擎政策判断。自定义数组引擎默认接受全部可表示状态，包括全零。需要约束时，在首次流输入前特化 `RandX::EngineStateTraits<Engine>`，提供 `static bool IsValid(const Engine::state_type&) noexcept`。流格式仅保存状态字，调用方负责选择同类型引擎。
+格式为空格分隔的十进制状态字。窄字符流和宽字符流的数字分组符若与字段间的空格相同，状态字按经典数值区域读写，调用方的流和缓冲区保留原区域设置。其余分组符沿用流的区域设置。已有文本若同时用空格分隔字段和数字组，需根据原始字段边界手动还原。跨区域保存和恢复时，建议使用 `SaveState` 和 `RestoreState`。
+
+SplitMix64 通过标量 `serialize()`／`deserialize()` 保存恢复状态，ChaCha20 不提供这些流接口。流式输入失败时设置 failbit 并保留原引擎状态。状态有效性按各引擎政策判断。自定义数组引擎默认接受全部可表示状态，包括全零。需要约束时，在首次流输入前特化 `RandX::EngineStateTraits<Engine>`，提供 `static bool IsValid(const Engine::state_type&) noexcept`。流格式仅保存状态字，调用方负责选择同类型引擎。
 
 ---
 

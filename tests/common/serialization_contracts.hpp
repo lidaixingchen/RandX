@@ -14,6 +14,7 @@
 #include <random>
 #include <set>
 #include <sstream>
+#include <streambuf>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -22,8 +23,142 @@
 #include "doctest.h"
 #include "fixtures.hpp"
 
+namespace RandXTest::StreamFormatFixtures
+{
+    template <class CharT, char Separator = ' '>
+    class GroupedPunctuation : public std::numpunct<CharT>
+    {
+        CharT do_thousands_sep() const override { return static_cast<CharT>(Separator); }
+        std::string do_grouping() const override { return "\3"; }
+    };
+
+    struct GroupedStreamBufferError {};
+
+    class ThrowingGroupedStreamBuffer : public std::streambuf
+    {
+    public:
+        ThrowingGroupedStreamBuffer() { setg(&first_, &first_, &first_ + 1); }
+
+    protected:
+        int_type underflow() override { throw GroupedStreamBufferError{}; }
+        int_type overflow(int_type) override { throw GroupedStreamBufferError{}; }
+
+    private:
+        char first_ = '1';
+    };
+
+    template <class CharT>
+    void CheckSpaceGroupedState(const CharT* expected, const CharT* overflow)
+    {
+        using Engine = RandX::RomuDuoJr;
+        constexpr Engine::state_type GroupSizedState{ 1, 234 };
+        constexpr Engine::state_type LargeState{ 1000, (std::numeric_limits<std::uint64_t>::max)() };
+        constexpr std::streamsize Width = 5;
+        const CharT fill = static_cast<CharT>('*');
+        const std::locale locale(std::locale::classic(), new GroupedPunctuation<CharT>);
+
+        std::basic_stringstream<CharT> stream;
+        stream.imbue(locale);
+        const auto bufferLocale = stream.rdbuf()->getloc();
+        const auto imbueCount = std::ios_base::xalloc();
+        stream.iword(imbueCount) = 0;
+        stream.register_callback([](std::ios_base::event event, std::ios_base& owner, int index)
+        {
+            if (event == std::ios_base::imbue_event)
+                ++owner.iword(index);
+        }, imbueCount);
+
+        stream.setf(std::ios_base::hex, std::ios_base::basefield);
+        stream.unsetf(std::ios_base::skipws);
+        stream.fill(fill);
+        stream.width(Width);
+        stream.exceptions(std::ios_base::failbit | std::ios_base::badbit);
+        const auto flags = stream.flags();
+        const auto exceptions = stream.exceptions();
+
+        stream << Engine{ GroupSizedState };
+        stream.put(stream.widen(' '));
+        stream << Engine{ LargeState };
+        CHECK(stream.str() == expected);
+        CHECK(stream.width() == Width);
+        CHECK(stream.flags() == flags);
+        CHECK(stream.fill() == fill);
+
+        Engine first;
+        Engine second;
+        REQUIRE_NOTHROW(stream >> first >> second);
+        CHECK(first.serialize() == GroupSizedState);
+        CHECK(second.serialize() == LargeState);
+        CHECK(stream.eof());
+        CHECK(stream.width() == Width);
+        CHECK(stream.flags() == flags);
+        CHECK(stream.fill() == fill);
+        CHECK(stream.getloc() == locale);
+        CHECK(stream.rdbuf()->getloc() == bufferLocale);
+        CHECK(stream.exceptions() == exceptions);
+        CHECK(stream.iword(imbueCount) == 0);
+
+        stream.str(overflow);
+        stream.clear();
+        CHECK_THROWS_AS(stream >> first, std::ios_base::failure);
+        CHECK(stream.fail());
+        CHECK(first.serialize() == GroupSizedState);
+        CHECK(stream.flags() == flags);
+        CHECK(stream.width() == Width);
+        CHECK(stream.exceptions() == exceptions);
+        CHECK(stream.getloc() == locale);
+        CHECK(stream.iword(imbueCount) == 0);
+    }
+}
+
 TEST_SUITE("公共/基础/序列化")
 {
+    TEST_CASE("空格分组区域中的窄字符和宽字符流连续往返")
+    {
+        RandXTest::StreamFormatFixtures::CheckSpaceGroupedState(
+            "1 234 1000 18446744073709551615", "1 18446744073709551616");
+        RandXTest::StreamFormatFixtures::CheckSpaceGroupedState(
+            L"1 234 1000 18446744073709551615", L"1 18446744073709551616");
+    }
+
+    TEST_CASE("逗号数值分组按流区域往返")
+    {
+        using Engine = RandX::RomuDuoJr;
+        constexpr Engine::state_type GroupedState{ 1000, 2000 };
+        std::stringstream stream;
+        stream.imbue(std::locale(std::locale::classic(),
+            new RandXTest::StreamFormatFixtures::GroupedPunctuation<char, ','>));
+        stream << Engine{ GroupedState };
+        CHECK(stream.str() == "1,000 2,000");
+
+        Engine engine;
+        stream >> engine;
+        CHECK_FALSE(stream.fail());
+        CHECK(engine.serialize() == GroupedState);
+    }
+
+    TEST_CASE("空格分组区域保留缓冲区异常")
+    {
+        using namespace RandXTest::StreamFormatFixtures;
+        const std::locale locale(std::locale::classic(), new GroupedPunctuation<char>);
+        ThrowingGroupedStreamBuffer buffer;
+        std::iostream stream(&buffer);
+        stream.imbue(locale);
+        stream.exceptions(std::ios_base::badbit);
+        RandX::RomuDuoJr engine;
+        const auto state = engine.serialize();
+
+        CHECK_THROWS_AS(stream << engine, GroupedStreamBufferError);
+        CHECK(stream.bad());
+        stream.clear();
+
+        CHECK_THROWS_AS(stream >> engine, GroupedStreamBufferError);
+        CHECK(stream.bad());
+        CHECK(engine.serialize() == state);
+        CHECK(stream.getloc() == locale);
+        CHECK(stream.exceptions() == std::ios_base::badbit);
+    }
+
     TEST_CASE("SFC64 文本反序列化成功接受全零状态")
     {
         RandX::Reseed(RandXTest::TestConstants::kDefaultEngineTestSeed);
