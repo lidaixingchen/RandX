@@ -17,24 +17,6 @@ namespace RandXTest
 {
     namespace ScaledDistributionFixtures
     {
-        class UpperTailEngine
-        {
-        public:
-            using result_type = std::uint32_t;
-            static constexpr result_type min() noexcept { return 0; }
-            static constexpr result_type max() noexcept { return (std::numeric_limits<result_type>::max)(); }
-            result_type operator()() noexcept
-            {
-                ++calls;
-                return UpperTailWord;
-            }
-            std::size_t calls{0};
-
-        private:
-            // 均匀样本 15/16。
-            static constexpr result_type UpperTailWord = 0xf0000000u;
-        };
-
         class ScriptedThenXoshiroEngine
         {
         public:
@@ -104,22 +86,34 @@ TEST_SUITE("公共/基础/缩放分布")
 {
     TEST_CASE("RandWeibull 将小尺度尾部缩放到最终浮点范围")
     {
-        using RandXTest::ScaledDistributionFixtures::UpperTailEngine;
+        using Engine = RandXTest::ExtendedFixtures::CallCountingEngine<std::uint32_t, 0, UINT32_MAX>;
+        constexpr std::uint32_t upper_tail = 0xf0000000u;
         constexpr float shape = 0x1p-7f;
         constexpr float small_scale = 0x1p-100f;
         constexpr float overflow_scale = 0.5f;
         // 高精度参考为 (ln 16)^128 × 2^(-100)。
         constexpr double reference = 3.85778781803293558437973418e26;
         constexpr double relative_tolerance = 32 * std::numeric_limits<float>::epsilon();
-        UpperTailEngine finite;
+        Engine finite;
+        finite.value = upper_tail;
         const float sampled = RandX::RandWeibull(finite, shape, small_scale);
         CHECK(std::isfinite(sampled));
         CHECK(std::abs(sampled / reference - 1.0) < relative_tolerance);
-        CHECK(finite.calls == 1);
-        UpperTailEngine overflow;
+        CHECK(finite.call_count == 1);
+        Engine overflow;
+        overflow.value = upper_tail;
         CHECK(RandX::RandWeibull(overflow, shape, overflow_scale)
             == (std::numeric_limits<float>::infinity)());
-        CHECK(overflow.calls == 1);
+        CHECK(overflow.call_count == 1);
+        // 单位指数样本接近 1，先舍入为 float 会被极小的形状参数放大。
+        constexpr std::uint32_t near_one_word = 0xa1d2a900u;
+        constexpr float tiny_shape = 2e-9f;
+        constexpr double near_one_reference = 7.2703844080137733493e34;
+        Engine near_one;
+        near_one.value = near_one_word;
+        const float tail = RandX::RandWeibull(near_one, tiny_shape, small_scale);
+        CHECK(std::abs(tail / near_one_reference - 1.0) < relative_tolerance);
+        CHECK(near_one.call_count == 1);
         constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
         const auto saved = RandX::DefaultEngine();
         RandX::Xoshiro256StarStar engine{seed};

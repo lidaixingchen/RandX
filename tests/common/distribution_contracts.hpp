@@ -263,6 +263,29 @@ TEST_SUITE("公共/基础/分布")
         }
         RandX::DefaultEngine() = saved;
     }
+    TEST_CASE("RandBinomial 区分舍入边界与小于一个随机字格宽的事件")
+    {
+        using RandXTest::ExtendedFixtures::Scripted64BitEngine;
+        constexpr auto many_trials = std::uint64_t{1} << 51;
+        constexpr double rare = 0x1.4p-52;
+        constexpr std::uint64_t seven_sixteenths = 0x7000000000000000ULL;
+        constexpr std::uint64_t three_quarters = 0xc000000000000000ULL;
+        // P(X > 0) 约为 0.465，大于 7/16，第二次等待超出剩余期限。
+        Scripted64BitEngine boundary{{seven_sixteenths, three_quarters}};
+        CHECK(RandX::RandBinomial(boundary, many_trials, rare) == 1);
+        CHECK(boundary.idx == 2);
+
+        constexpr auto trials = std::uint64_t{1} << 10;
+        constexpr double tiny = 0x1p-80;
+        constexpr std::uint64_t one_over_128 = std::uint64_t{1} << 57;
+        // P(X > 0) 约为 2^(-70)，首字为零，下一字区分 2^(-71) 与 2^(-65)。
+        Scripted64BitEngine inside{{0, one_over_128, three_quarters}};
+        CHECK(RandX::RandBinomial(inside, trials, tiny) == 1);
+        CHECK(inside.idx == 3);
+        Scripted64BitEngine outside{{0, std::uint64_t{1} << 63}};
+        CHECK(RandX::RandBinomial(outside, trials, tiny) == 0);
+        CHECK(outside.idx == 2);
+    }
     TEST_CASE("RandBinomial 互补概率保持同一稀有事件和后继状态")
     {
         constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;

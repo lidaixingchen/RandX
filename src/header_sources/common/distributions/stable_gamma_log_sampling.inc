@@ -152,8 +152,10 @@
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
+			// 缩小尺度时按目标精度取均匀样本，在工作精度中完成指数变换。
 			const WorkT unit_sample = scale < T{1}
-				? static_cast<WorkT>(std::exponential_distribution<T>{}(engine))
+				? -std::log1p(-static_cast<WorkT>(
+					std::generate_canonical<T, std::numeric_limits<T>::digits>(engine)))
 				: std::exponential_distribution<WorkT>{}(engine);
 			if (unit_sample == WorkT{0})
 				return T{0};

@@ -1,8 +1,31 @@
+		template <class Engine>
+		inline double BinomialWaitingUnit(Engine& engine)
+		{
+			constexpr int word_bits = std::numeric_limits<std::uint64_t>::digits;
+			constexpr int smallest_exponent =
+				std::numeric_limits<double>::min_exponent - std::numeric_limits<double>::digits;
+			int exponent = -word_bits;
+			std::uint64_t word = Generate64Bits(engine);
+			// 首个格子仍可能跨越稀有事件的边界，按需补充低位直至浮点分辨率下限。
+			while (word == 0 && exponent > smallest_exponent)
+			{
+				word = Generate64Bits(engine);
+				exponent -= word_bits;
+			}
+			return std::ldexp(static_cast<double>(word) + 0.5, exponent);
+		}
+
 		template <class Engine, class T>
 		inline T SampleBinomial(Engine& engine, T trials, double probability)
 		{
 			const double rare = (std::min)(probability, 1.0 - probability);
-			if (trials == 0 || rare == 0.0 || rare > std::numeric_limits<double>::epsilon())
+			constexpr double epsilon = std::numeric_limits<double>::epsilon();
+			// 当 1 - rare 丢失过半有效位时使用等待时间法。
+			// 期望开销以满幅 64 位试验次数、概率为 epsilon 时的事件数为限。
+			constexpr double event_budget =
+				static_cast<double>((std::numeric_limits<std::uint64_t>::max)()) * epsilon;
+			if (trials == 0 || rare == 0.0 || rare > std::sqrt(epsilon)
+				|| static_cast<double>(trials) * rare > event_budget)
 			{
 				std::binomial_distribution<T> dist(trials, probability);
 				return dist(engine);
@@ -14,8 +37,7 @@
 			T events = 0;
 			while (events < trials)
 			{
-				constexpr int word_bits = std::numeric_limits<std::uint64_t>::digits;
-				const double unit = std::ldexp(static_cast<double>(Generate64Bits(engine)) + 0.5, -word_bits);
+				const double unit = BinomialWaitingUnit(engine);
 				if (unit >= 1.0)
 					break;
 				const double wait = -std::log1p(-unit) / static_cast<double>(trials - events);
