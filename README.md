@@ -12,7 +12,7 @@
 
 ## 版本选择
 
-本文对应 RandX **2.0.0**。已发布版本、下载和对应源码见 [GitHub Releases](https://github.com/lidaixingchen/RandX/releases/latest)。使用 1.x 的项目请先看 [v1.5.0 使用说明](https://github.com/lidaixingchen/RandX/tree/v1.5.0)和[升级到 2.0](docs/升级到2.0.md)。两种 C++ 标准各选一份头文件，整个程序使用同一版本。
+本文对应 RandX **2.1.0**。已发布版本、下载和对应源码见 [GitHub Releases](https://github.com/lidaixingchen/RandX/releases/latest)。使用 1.x 的项目请先看 [v1.5.0 使用说明](https://github.com/lidaixingchen/RandX/tree/v1.5.0)和[升级到 2.0](docs/升级到2.0.md)。两种 C++ 标准各选一份头文件，整个程序使用同一版本。
 
 | 头文件 | 标准 | 命名空间 | 说明 |
 |--------|------|----------|------|
@@ -219,7 +219,7 @@ ChaCha20 生命周期中的敏感材料擦除由头文件后端处理。CMake �
 include(FetchContent)
 FetchContent_Declare(RandX
     GIT_REPOSITORY https://github.com/lidaixingchen/RandX.git
-    GIT_TAG v2.0.0
+    GIT_TAG v2.1.0
 )
 FetchContent_MakeAvailable(RandX)
 target_link_libraries(myapp PRIVATE RandX::Cpp23)
@@ -239,7 +239,7 @@ vcpkg install randx --classic --overlay-ports=path/to/this/repo/ports
 
 ```bash
 xrepo add-repo local-randx path/to/this/repo/packaging/xmake-repo
-xrepo install "local-randx@randx 2.0.0"
+xrepo install "local-randx@randx 2.1.0"
 ```
 
 可选版本见[本地仓库配方](https://github.com/lidaixingchen/RandX/blob/master/packaging/xmake-repo/packages/r/randx/xmake.lua)。

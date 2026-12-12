@@ -40,11 +40,11 @@ python -X utf8 tools/check_header_maintenance.py `
 
 | 渠道 | 获取方式 | 官方仓库状态（2026-12-13） |
 | --- | --- | --- |
-| vcpkg | 从 RandX 主分支获取 `ports/randx`，以 overlay 安装 `randx` | [PR #55690](https://github.com/microsoft/vcpkg/pull/55690) 提议以 `lidaixingchen-randx` 首次收录 2.0.0，已进入评审，尚未合并 |
-| xmake | 注册 RandX 主分支的 `packaging/xmake-repo`，安装所需版本的 `randx` | [官方配方](https://github.com/xmake-io/xmake-repo/blob/master/packages/r/randx/xmake.lua) 最高登记至 1.4.3。[PR #11489](https://github.com/xmake-io/xmake-repo/pull/11489) 向 `dev` 提议登记 2.0.0，尚未合并 |
+| vcpkg | 从 RandX 主分支获取 `ports/randx`，以 overlay 安装 `randx` | [PR #55690](https://github.com/microsoft/vcpkg/pull/55690) 提议以 `lidaixingchen-randx` 首次收录，已进入评审，尚未合并 |
+| xmake | 注册 RandX 主分支的 `packaging/xmake-repo`，安装所需版本的 `randx` | [官方配方](https://github.com/xmake-io/xmake-repo/blob/master/packages/r/randx/xmake.lua) 最高登记至 1.4.3。[PR #11489](https://github.com/xmake-io/xmake-repo/pull/11489) 向 `dev` 提议登记 2.x，尚未合并 |
 | CMake FetchContent | 固定 Git 发布标签 | 对应已发布的 Git 标签 |
 
-表中的 PR 版本记录的是各申请的评审范围。选择 RandX 版本时，以 GitHub Release 和对应的包配方为准。[打包验证工作流](../.github/workflows/packaging-validation.yml) 验证 RandX 仓库自带的配方。官方仓库的可安装版本由各自已合并的配方决定。
+当前送审版本和检查结果见对应的 PR 页面。选择 RandX 版本时，以 GitHub Release 和对应的包配方为准。[打包验证工作流](../.github/workflows/packaging-validation.yml) 验证 RandX 仓库自带的配方。官方仓库的可安装版本由各自已合并的配方决定。
 
 ## 验证 RandX 仓库自带的配方
 
