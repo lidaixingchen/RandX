@@ -28,7 +28,13 @@ namespace
         const auto weighted = RandX::RandWeightedSampleIndices(source, Weights, SampleSize);
         const auto uniform = RandX::portable::RandSampleIndices(source, Weights.size(), SampleSize);
 
+        const auto next_id = streams.next_id();
+        if (!next_id)
+            return false;
+        RandX::StreamSequence<RandX::Xoshiro256StarStar> resumed{seed, *next_id};
         auto replay = streams.next();
+        if (resumed.next().serialize() != replay.serialize())
+            return false;
         RandX::RestoreState(replay, checkpoint);
         return weighted.size() == SampleSize && uniform.size() == SampleSize
             && RandX::RandWeightedSampleIndices(replay, Weights, SampleSize) == weighted
