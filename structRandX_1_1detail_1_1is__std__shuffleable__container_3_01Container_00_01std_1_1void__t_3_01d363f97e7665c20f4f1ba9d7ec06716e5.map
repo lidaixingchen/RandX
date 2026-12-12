@@ -1,0 +1,7 @@
+<map id="RandX::detail::is_std_shuffleable_container&lt; Container, std::void_t&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;())), decltype(std::end(std::declval&lt; Container &amp; &gt;())), typename std::iterator_traits&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;()))&gt;::value_type, decltype(*std::declval&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;()))&amp; &gt;())&gt; &gt;" name="RandX::detail::is_std_shuffleable_container&lt; Container, std::void_t&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;())), decltype(std::end(std::declval&lt; Container &amp; &gt;())), typename std::iterator_traits&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;()))&gt;::value_type, decltype(*std::declval&lt; decltype(std::begin(std::declval&lt; Container &amp; &gt;()))&amp; &gt;())&gt; &gt;">
+<area shape="rect" id="Node000001" title=" " alt="" coords="405,5,685,207"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="122,9,241,35"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="255,27,358,45,406,57,404,62,357,50,254,32"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,59,357,319"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="370,143,405,135,406,140,371,148"/>
+</map>

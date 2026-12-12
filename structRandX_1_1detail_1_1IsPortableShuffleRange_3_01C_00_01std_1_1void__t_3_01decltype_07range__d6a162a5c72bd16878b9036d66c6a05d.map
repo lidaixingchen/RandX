@@ -1,0 +1,7 @@
+<map id="RandX::detail::IsPortableShuffleRange&lt; C, std::void_t&lt; decltype(range_access::End(std::declval&lt; C &amp; &gt;())), decltype(*std::declval&lt; PortableIterator&lt; C &gt; &amp; &gt;())&gt; &gt;" name="RandX::detail::IsPortableShuffleRange&lt; C, std::void_t&lt; decltype(range_access::End(std::declval&lt; C &amp; &gt;())), decltype(*std::declval&lt; PortableIterator&lt; C &gt; &amp; &gt;())&gt; &gt;">
+<area shape="rect" id="Node000001" title=" " alt="" coords="388,23,625,122"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="113,5,232,31"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="246,26,340,41,388,49,388,54,340,46,245,31"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,55,340,197"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="353,94,388,89,388,94,354,100"/>
+</map>

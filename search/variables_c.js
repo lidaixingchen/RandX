@@ -1,0 +1,26 @@
+var searchData=
+[
+  ['s_5f_0',['s_',['../group__engines.html#ga6a526af9c4dfbb2274436d0ef4ff8baa',1,'RandX::detail::EngineBase']]],
+  ['samplebitmapdensitydivisor_1',['SampleBitmapDensityDivisor',['../namespaceRandX_1_1detail.html#ad0e35f84db4c3b4c40aba476e8c593ea',1,'RandX::detail']]],
+  ['samplebitmapthresholdk_2',['SampleBitmapThresholdK',['../namespaceRandX_1_1detail.html#a6d504176b1365836601b5d7ba704be43',1,'RandX::detail']]],
+  ['samplebitmapwordbits_3',['SampleBitmapWordBits',['../namespaceRandX_1_1detail.html#afb9c68e2cecdc8033e044d9d0ebd27ae',1,'RandX::detail']]],
+  ['samplelinearindexcapacity_4',['SampleLinearIndexCapacity',['../namespaceRandX_1_1detail.html#a0c768da61032e618c39f834b835a30f8',1,'RandX::detail']]],
+  ['samplesinglevaluecount_5',['SampleSingleValueCount',['../namespaceRandX_1_1detail.html#a58d87c9c89a289235589a6394b91eac0',1,'RandX::detail']]],
+  ['shape_6',['shape',['../structRandX_1_1detail_1_1DecomposedGammaLog.html#affcf52db7ce1e7d816201f0c3db958f6',1,'RandX::detail::DecomposedGammaLog']]],
+  ['statesnapshotdescriptorfor_7',['StateSnapshotDescriptorFor',['../namespaceRandX_1_1detail.html#a7d67cf2dbc2e9e001bd8d1a38439db8e',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20romuduojr_20_3e_8',['StateSnapshotDescriptorFor&lt; RomuDuoJr &gt;',['../namespaceRandX_1_1detail.html#a0d52f6b8ab351eec283c2dbbde6146dc',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20sfc64_20_3e_9',['StateSnapshotDescriptorFor&lt; SFC64 &gt;',['../namespaceRandX_1_1detail.html#a007a94fcea941f44137e387213de9470',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20splitmix64_20_3e_10',['StateSnapshotDescriptorFor&lt; SplitMix64 &gt;',['../namespaceRandX_1_1detail.html#abbca834bb1cb24171108952844cb5797',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20xoroshiro128starstar_20_3e_11',['StateSnapshotDescriptorFor&lt; Xoroshiro128StarStar &gt;',['../namespaceRandX_1_1detail.html#ac7288a9559024abbbcae7501763bba58',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20xoroshiro64starstar_20_3e_12',['StateSnapshotDescriptorFor&lt; Xoroshiro64StarStar &gt;',['../namespaceRandX_1_1detail.html#a524cf8ffbfc3da4fce0ed2125a2186d9',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20xoshiro128starstar_20_3e_13',['StateSnapshotDescriptorFor&lt; Xoshiro128StarStar &gt;',['../namespaceRandX_1_1detail.html#a3b544f6208c439cde0718debc7d3f3db',1,'RandX::detail']]],
+  ['statesnapshotdescriptorfor_3c_20xoshiro256starstar_20_3e_14',['StateSnapshotDescriptorFor&lt; Xoshiro256StarStar &gt;',['../namespaceRandX_1_1detail.html#af7824a3c40303bbe628756acdc7c0715',1,'RandX::detail']]],
+  ['statesnapshotformatversion_15',['StateSnapshotFormatVersion',['../namespaceRandX_1_1detail.html#a4cba2ad4cd099637f905394da40088f1',1,'RandX::detail']]],
+  ['statesnapshotlayoutv1_16',['StateSnapshotLayoutV1',['../namespaceRandX_1_1detail.html#a04cc6dc6db247cc313f6b1e67928d9a6',1,'RandX::detail']]],
+  ['statesnapshotseparator_17',['StateSnapshotSeparator',['../namespaceRandX_1_1detail.html#a757f700692aae485b650d10c38b59567',1,'RandX::detail']]],
+  ['statesnapshottag_18',['StateSnapshotTag',['../namespaceRandX_1_1detail.html#ae83bd2058baf271ab62fc90c784e1bcb',1,'RandX::detail']]],
+  ['statesnapshotwhitespace_19',['StateSnapshotWhitespace',['../namespaceRandX_1_1detail.html#afe3761cb81f0fd5fa9a136bd9bb925d9',1,'RandX::detail']]],
+  ['status_20',['status',['../structRandX_1_1detail_1_1EntropyReadResult.html#af63682a6a9de70c8b3a434d18033904e',1,'RandX::detail::EntropyReadResult']]],
+  ['streamidhalfbits_21',['StreamIdHalfBits',['../namespaceRandX_1_1detail.html#ad1adac348cc0032b6e143f509d2c1b7b',1,'RandX::detail']]],
+  ['streamidlowmask_22',['StreamIdLowMask',['../namespaceRandX_1_1detail.html#a0e1194e80eb61c6814122b680756efc3',1,'RandX::detail']]]
+];

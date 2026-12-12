@@ -1,0 +1,7 @@
+<map id="RandX::detail::IsWeightRange&lt; C, std::void_t&lt; WeightRangeValue&lt; C &gt;, typename std::iterator_traits&lt; WeightIterator&lt; C &gt; &gt;::iterator_category, decltype(*std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;()), decltype(++std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;()), decltype(std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;() !=std::declval&lt; const WeightSentinel&lt; C &gt; &amp; &gt;() ? true :false)&gt; &gt;" name="RandX::detail::IsWeightRange&lt; C, std::void_t&lt; WeightRangeValue&lt; C &gt;, typename std::iterator_traits&lt; WeightIterator&lt; C &gt; &gt;::iterator_category, decltype(*std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;()), decltype(++std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;()), decltype(std::declval&lt; WeightIterator&lt; C &gt; &amp; &gt;() !=std::declval&lt; const WeightSentinel&lt; C &gt; &amp; &gt;() ? true :false)&gt; &gt;">
+<area shape="rect" id="Node000001" title=" " alt="" coords="465,5,844,148"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="152,13,271,39"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="284,32,466,52,465,58,284,37"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,63,417,191"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="431,100,465,96,465,101,431,105"/>
+</map>

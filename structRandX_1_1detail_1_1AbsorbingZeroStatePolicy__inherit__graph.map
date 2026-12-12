@@ -1,0 +1,18 @@
+<map id="RandX::detail::AbsorbingZeroStatePolicy" name="RandX::detail::AbsorbingZeroStatePolicy">
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,133,188,173"/>
+<area shape="rect" id="Node000002" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01RomuDuoJr_01_4.html" title=" " alt="" coords="253,5,448,45"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="143,123,186,94,235,67,303,43,305,48,237,72,189,99,146,128"/>
+<area shape="poly" id="edge2_Node000001_Node000002" title=" " alt="" coords="121,121,172,81,235,43,252,36,254,40,237,48,175,85,124,126"/>
+<area shape="rect" id="Node000003" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoroshiro128StarStar_01_4.html" title=" " alt="" coords="236,69,465,109"/>
+<area shape="poly" id="edge3_Node000001_Node000003" title=" " alt="" coords="201,133,299,107,300,112,202,138"/>
+<area shape="poly" id="edge4_Node000001_Node000003" title=" " alt="" coords="160,127,235,107,236,112,162,132"/>
+<area shape="rect" id="Node000004" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoroshiro64StarStar_01_4.html" title=" " alt="" coords="240,133,461,173"/>
+<area shape="poly" id="edge5_Node000001_Node000004" title=" " alt="" coords="202,160,240,160,240,165,202,165"/>
+<area shape="poly" id="edge6_Node000001_Node000004" title=" " alt="" coords="202,142,240,142,240,147,202,147"/>
+<area shape="rect" id="Node000005" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoshiro128StarStar_01_4.html" title=" " alt="" coords="243,197,459,237"/>
+<area shape="poly" id="edge7_Node000001_Node000005" title=" " alt="" coords="162,175,243,196,242,202,160,180"/>
+<area shape="poly" id="edge8_Node000001_Node000005" title=" " alt="" coords="202,168,300,195,299,200,201,173"/>
+<area shape="rect" id="Node000006" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoshiro256StarStar_01_4.html" title=" " alt="" coords="243,261,459,301"/>
+<area shape="poly" id="edge9_Node000001_Node000006" title=" " alt="" coords="124,181,175,222,237,259,243,262,241,267,235,264,172,226,121,185"/>
+<area shape="poly" id="edge10_Node000001_Node000006" title=" " alt="" coords="146,179,189,208,237,235,305,259,303,264,235,240,186,213,143,183"/>
+</map>

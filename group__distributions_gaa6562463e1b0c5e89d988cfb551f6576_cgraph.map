@@ -1,0 +1,17 @@
+<map id="RandX::RandWeighted" name="RandX::RandWeighted">
+<area shape="rect" id="Node000001" title="按权重随机选取索引" alt="" coords="5,42,172,67"/>
+<area shape="rect" id="Node000002" href="$group__engines.html#ga7dba92b95d7c5e6eb2d1db3c6a3b2ddf" title="获取当前线程专属的默认伪随机数生成引擎" alt="" coords="244,13,408,38"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="172,42,230,34,231,40,172,47"/>
+<area shape="rect" id="Node000006" href="$namespaceRandX_1_1detail.html#ab947b42b88065f8c281117c5f152f7dc" title=" " alt="" coords="220,63,432,103"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="172,62,207,66,206,71,172,67"/>
+<area shape="rect" id="Node000003" href="$namespaceRandX_1_1detail.html#a9356ec09c67a0c6ad6e56aa6679cd3ea" title=" " alt="" coords="485,5,693,45"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="408,23,471,23,471,28,408,28"/>
+<area shape="rect" id="Node000004" href="$group__engines.html#gaa82567759ff174faf923397ea9b0c71f" title="生成非确定性的 64 位种子" alt="" coords="763,13,921,38"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="693,23,749,23,749,28,693,28"/>
+<area shape="rect" id="Node000005" href="$namespaceRandX_1_1detail.html#a483477380db6686914887e45ac9610e4" title=" " alt="" coords="985,5,1188,45"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="922,23,972,23,972,28,922,28"/>
+<area shape="rect" id="Node000007" href="$namespaceRandX_1_1detail.html#a1c059a9fd544cc3d12ff18933c1e5bbc" title=" " alt="" coords="480,70,699,95"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="432,80,467,80,467,85,432,85"/>
+<area shape="rect" id="Node000008" href="$namespaceRandX_1_1detail.html#a44ae7e85375656fcfe655fca038a8652" title=" " alt="" coords="747,63,937,103"/>
+<area shape="poly" id="edge7_Node000007_Node000008" title=" " alt="" coords="699,80,733,80,733,85,699,85"/>
+</map>

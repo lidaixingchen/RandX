@@ -1,0 +1,615 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.17.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>RandX: RandX::WeightedIndexDistribution类 参考</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+const theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
+mermaid.initialize({ startOnLoad: true, theme: theme });
+</script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">RandX<span id="projectnumber">&#160;2.1.0</span>
+   </div>
+   <div id="projectbrief">基于 xoshiro/xoroshiro 算法族的纯头文件伪随机数生成器库</div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 制作者 Doxygen 1.17.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', () => {
+  initMenu('',true);
+  init_search();
+});
+</script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1" style="position:absolute;right:8px;top:8px;height:36px;"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2" style="float:right">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon" onmouseover="return searchBox.OnSearchSelectShow()" onmouseout="return searchBox.OnSearchSelectHide()"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="搜索" accesskey="S"
+               onfocus="searchBox.OnSearchFieldFocus(true)" 
+               onblur="searchBox.OnSearchFieldFocus(false)" 
+               onkeyup="searchBox.OnSearchFieldChange(event)"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" style="-moz-user-select:none;" 
+       class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('classRandX_1_1WeightedIndexDistribution.html','','classRandX_1_1WeightedIndexDistribution-members'); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow"
+     onmouseover="return searchBox.OnSearchSelectShow()"
+     onmouseout="return searchBox.OnSearchSelectHide()"
+     onkeydown="return searchBox.OnSearchSelectKey(event)">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">载入中...</div>
+<div class="SRStatus" id="Searching">搜索中...</div>
+<div class="SRStatus" id="NoMatches">未找到</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="header">
+  <div class="headertitle"><div class="title">RandX::WeightedIndexDistribution类 参考<div class="ingroups"><a class="el" href="group__distributions.html">统计分布</a></div></div></div>
+</div><!--header-->
+<div class="contents">
+
+<p>复用固定权重的离散分布，返回权重在源容器中的下标  
+ <a href="#details">更多...</a></p>
+
+<p><code>#include &lt;<a class="el" href="RandX_8hpp_source.html">RandX.hpp</a>&gt;</code></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public 成员函数</h2></td></tr>
+<tr class="memitem:a7dd3e3861510a8f22b68796b5093fb22" id="r_a7dd3e3861510a8f22b68796b5093fb22"><td class="memTemplParams" colspan="2">template&lt;class WeightContainer, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#a5924773f4fe09ba4cf2a3d9cc1afd6fa">detail::is_weight_range_v</a>&lt; WeightContainer &gt;, int &gt; = 0, class = decltype(std::empty(std::declval&lt;const WeightContainer&amp;&gt;()) ? true : false)&gt; </td></tr>
+<tr class="memitem:a7dd3e3861510a8f22b68796b5093fb22 template"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> (const WeightContainer &amp;weights)</td></tr>
+<tr class="memdesc:a7dd3e3861510a8f22b68796b5093fb22"><td class="mdescLeft">&#160;</td><td class="mdescRight">校验并保存权重对应的分布和原下标映射  <br /></td></tr>
+<tr class="memitem:a8e9d30fd3929f6ac37609a46cef8224c" id="r_a8e9d30fd3929f6ac37609a46cef8224c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a8e9d30fd3929f6ac37609a46cef8224c">WeightedIndexDistribution</a> (const WeightedIndexDistribution &amp;other)</td></tr>
+<tr class="memitem:a7b742efb8459675eb6fc1bb065f1a8d7" id="r_a7b742efb8459675eb6fc1bb065f1a8d7"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a7b742efb8459675eb6fc1bb065f1a8d7">WeightedIndexDistribution</a> (WeightedIndexDistribution &amp;&amp;) noexcept=default</td></tr>
+<tr class="memitem:acef1c3761dddeda67b648e422255e5ed" id="r_acef1c3761dddeda67b648e422255e5ed"><td class="memItemLeft"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#acef1c3761dddeda67b648e422255e5ed">operator=</a> (const <a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;other)</td></tr>
+<tr class="memitem:ac25ec43529438568a216d114989fdbe9" id="r_ac25ec43529438568a216d114989fdbe9"><td class="memItemLeft"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac25ec43529438568a216d114989fdbe9">operator=</a> (<a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&amp;) noexcept=default</td></tr>
+<tr class="memitem:a164ed0b863ccb27372883dee0f67eab8" id="r_a164ed0b863ccb27372883dee0f67eab8"><td class="memTemplParams" colspan="2">template&lt;detail::RandomEngine Engine&gt; </td></tr>
+<tr class="memitem:a164ed0b863ccb27372883dee0f67eab8 template"><td class="memItemLeft">std::size_t&#160;</td><td class="memItemRight"><a class="el" href="#a164ed0b863ccb27372883dee0f67eab8">operator()</a> (Engine &amp;engine)</td></tr>
+<tr class="memdesc:a164ed0b863ccb27372883dee0f67eab8"><td class="mdescLeft">&#160;</td><td class="mdescRight">使用指定引擎抽取原下标  <br /></td></tr>
+<tr class="memitem:a7dd3e3861510a8f22b68796b5093fb22" id="r_a7dd3e3861510a8f22b68796b5093fb22"><td class="memTemplParams" colspan="2">template&lt;class WeightContainer, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#a5924773f4fe09ba4cf2a3d9cc1afd6fa">detail::is_weight_range_v</a>&lt; WeightContainer &gt;, int &gt; = 0, class = decltype(std::empty(std::declval&lt;const WeightContainer&amp;&gt;()) ? true : false)&gt; </td></tr>
+<tr class="memitem:a7dd3e3861510a8f22b68796b5093fb22 template"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> (const WeightContainer &amp;weights)</td></tr>
+<tr class="memdesc:a7dd3e3861510a8f22b68796b5093fb22"><td class="mdescLeft">&#160;</td><td class="mdescRight">校验并保存权重对应的分布和原下标映射  <br /></td></tr>
+<tr class="memitem:a8e9d30fd3929f6ac37609a46cef8224c" id="r_a8e9d30fd3929f6ac37609a46cef8224c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a8e9d30fd3929f6ac37609a46cef8224c">WeightedIndexDistribution</a> (const WeightedIndexDistribution &amp;other)</td></tr>
+<tr class="memitem:a7b742efb8459675eb6fc1bb065f1a8d7" id="r_a7b742efb8459675eb6fc1bb065f1a8d7"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a7b742efb8459675eb6fc1bb065f1a8d7">WeightedIndexDistribution</a> (WeightedIndexDistribution &amp;&amp;) noexcept=default</td></tr>
+<tr class="memitem:acef1c3761dddeda67b648e422255e5ed" id="r_acef1c3761dddeda67b648e422255e5ed"><td class="memItemLeft"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#acef1c3761dddeda67b648e422255e5ed">operator=</a> (const <a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;other)</td></tr>
+<tr class="memitem:ac25ec43529438568a216d114989fdbe9" id="r_ac25ec43529438568a216d114989fdbe9"><td class="memItemLeft"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac25ec43529438568a216d114989fdbe9">operator=</a> (<a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&amp;) noexcept=default</td></tr>
+<tr class="memitem:a32a0e39a00431c79d51eab08f9a10979" id="r_a32a0e39a00431c79d51eab08f9a10979"><td class="memTemplParams" colspan="2">template&lt;class Engine, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#ac37102c4cac569b3ef70487441cfcda0">detail::is_random_engine_v</a>&lt; Engine &gt; &gt; * = nullptr&gt; </td></tr>
+<tr class="memitem:a32a0e39a00431c79d51eab08f9a10979 template"><td class="memItemLeft">std::size_t&#160;</td><td class="memItemRight"><a class="el" href="#a32a0e39a00431c79d51eab08f9a10979">operator()</a> (Engine &amp;engine)</td></tr>
+<tr class="memdesc:a32a0e39a00431c79d51eab08f9a10979"><td class="mdescLeft">&#160;</td><td class="mdescRight">使用指定引擎抽取原下标  <br /></td></tr>
+</table>
+<a name="details" id="details"></a><h2 id="header-details" class="groupheader">详细描述</h2>
+<div class="textblock"><p>复用固定权重的离散分布，返回权重在源容器中的下标 </p>
+</div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">构造及析构函数说明</h2>
+<a id="a7dd3e3861510a8f22b68796b5093fb22" name="a7dd3e3861510a8f22b68796b5093fb22"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7dd3e3861510a8f22b68796b5093fb22">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[1/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class WeightContainer, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#a5924773f4fe09ba4cf2a3d9cc1afd6fa">detail::is_weight_range_v</a>&lt; WeightContainer &gt;, int &gt; = 0, class = decltype(std::empty(std::declval&lt;const WeightContainer&amp;&gt;()) ? true : false)&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">const WeightContainer &amp;</td>          <td class="paramname"><span class="paramname"><em>weights</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel explicit">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>校验并保存权重对应的分布和原下标映射 </p>
+<dl class="exception"><dt>异常</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>权重为空、含负值或非有限值、或没有正权重 </td></tr>
+    <tr><td class="paramname">std::range_error</td><td>正权重归一化后下溢至零 </td></tr>
+  </table>
+  </dd>
+</dl>
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph">
+<area shape="rect" title="校验并保存权重对应的分布和原下标映射" alt="" coords="5,29,251,69"/>
+<area shape="poly" title=" " alt="" coords="82,30,80,20,87,10,103,5,128,3,157,6,172,13,170,18,155,11,128,8,104,10,90,15,85,21,87,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a8e9d30fd3929f6ac37609a46cef8224c" name="a8e9d30fd3929f6ac37609a46cef8224c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e9d30fd3929f6ac37609a46cef8224c">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[2/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">const WeightedIndexDistribution &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a7b742efb8459675eb6fc1bb065f1a8d7" name="a7b742efb8459675eb6fc1bb065f1a8d7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7b742efb8459675eb6fc1bb065f1a8d7">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[3/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">WeightedIndexDistribution &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a7dd3e3861510a8f22b68796b5093fb22" name="a7dd3e3861510a8f22b68796b5093fb22"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7dd3e3861510a8f22b68796b5093fb22">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[4/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class WeightContainer, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#a5924773f4fe09ba4cf2a3d9cc1afd6fa">detail::is_weight_range_v</a>&lt; WeightContainer &gt;, int &gt; = 0, class = decltype(std::empty(std::declval&lt;const WeightContainer&amp;&gt;()) ? true : false)&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">const WeightContainer &amp;</td>          <td class="paramname"><span class="paramname"><em>weights</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel explicit">explicit</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>校验并保存权重对应的分布和原下标映射 </p>
+<dl class="exception"><dt>异常</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::invalid_argument</td><td>权重为空、含负值或非有限值、或没有正权重 </td></tr>
+    <tr><td class="paramname">std::range_error</td><td>正权重归一化后下溢至零 </td></tr>
+  </table>
+  </dd>
+</dl>
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a7dd3e3861510a8f22b68796b5093fb22_cgraph">
+<area shape="rect" title="校验并保存权重对应的分布和原下标映射" alt="" coords="5,29,251,69"/>
+<area shape="poly" title=" " alt="" coords="82,30,80,20,87,10,103,5,128,3,157,6,172,13,170,18,155,11,128,8,104,10,90,15,85,21,87,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a8e9d30fd3929f6ac37609a46cef8224c" name="a8e9d30fd3929f6ac37609a46cef8224c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e9d30fd3929f6ac37609a46cef8224c">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[5/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">const WeightedIndexDistribution &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a8e9d30fd3929f6ac37609a46cef8224c_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a7b742efb8459675eb6fc1bb065f1a8d7" name="a7b742efb8459675eb6fc1bb065f1a8d7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7b742efb8459675eb6fc1bb065f1a8d7">&#9670;&#160;</a></span>WeightedIndexDistribution() <span class="overload">[6/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">RandX::WeightedIndexDistribution::WeightedIndexDistribution </td>
+          <td>(</td>
+          <td class="paramtype">WeightedIndexDistribution &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_a7b742efb8459675eb6fc1bb065f1a8d7_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">成员函数说明</h2>
+<a id="a164ed0b863ccb27372883dee0f67eab8" name="a164ed0b863ccb27372883dee0f67eab8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a164ed0b863ccb27372883dee0f67eab8">&#9670;&#160;</a></span>operator()() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;detail::RandomEngine Engine&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::size_t RandX::WeightedIndexDistribution::operator() </td>
+          <td>(</td>
+          <td class="paramtype">Engine &amp;</td>          <td class="paramname"><span class="paramname"><em>engine</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>使用指定引擎抽取原下标 </p>
+<dl class="section pre"><dt>前置条件</dt><dd>当前对象具有已构造的权重状态 </dd></dl>
+
+</div>
+</div>
+<a id="a32a0e39a00431c79d51eab08f9a10979" name="a32a0e39a00431c79d51eab08f9a10979"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a32a0e39a00431c79d51eab08f9a10979">&#9670;&#160;</a></span>operator()() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class Engine, std::enable_if_t&lt; <a class="el" href="namespaceRandX_1_1detail.html#ac37102c4cac569b3ef70487441cfcda0">detail::is_random_engine_v</a>&lt; Engine &gt; &gt; * = nullptr&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::size_t RandX::WeightedIndexDistribution::operator() </td>
+          <td>(</td>
+          <td class="paramtype">Engine &amp;</td>          <td class="paramname"><span class="paramname"><em>engine</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>使用指定引擎抽取原下标 </p>
+<dl class="section pre"><dt>前置条件</dt><dd>当前对象具有已构造的权重状态 </dd></dl>
+
+</div>
+</div>
+<a id="acef1c3761dddeda67b648e422255e5ed" name="acef1c3761dddeda67b648e422255e5ed"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acef1c3761dddeda67b648e422255e5ed">&#9670;&#160;</a></span>operator=() <span class="overload">[1/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp; RandX::WeightedIndexDistribution::operator= </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="acef1c3761dddeda67b648e422255e5ed" name="acef1c3761dddeda67b648e422255e5ed"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acef1c3761dddeda67b648e422255e5ed">&#9670;&#160;</a></span>operator=() <span class="overload">[2/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp; RandX::WeightedIndexDistribution::operator= </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_acef1c3761dddeda67b648e422255e5ed_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ac25ec43529438568a216d114989fdbe9" name="ac25ec43529438568a216d114989fdbe9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac25ec43529438568a216d114989fdbe9">&#9670;&#160;</a></span>operator=() <span class="overload">[3/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp; RandX::WeightedIndexDistribution::operator= </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ac25ec43529438568a216d114989fdbe9" name="ac25ec43529438568a216d114989fdbe9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac25ec43529438568a216d114989fdbe9">&#9670;&#160;</a></span>operator=() <span class="overload">[4/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp; RandX::WeightedIndexDistribution::operator= </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a7dd3e3861510a8f22b68796b5093fb22">WeightedIndexDistribution</a> &amp;&amp;</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<div class="dynheader">
+函数调用图:</div>
+<div class="dyncontent">
+<div class="center"><img src="classRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph.png" border="0" usemap="#aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph" loading="lazy" alt=""/></div>
+<map name="aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph" id="aclassRandX_1_1WeightedIndexDistribution_ac25ec43529438568a216d114989fdbe9_cgraph">
+<area shape="rect" title=" " alt="" coords="5,29,251,69"/>
+<area shape="rect" href="classRandX_1_1WeightedIndexDistribution.html#a7dd3e3861510a8f22b68796b5093fb22" title="校验并保存权重对应的分布和原下标映射" alt="" coords="299,29,544,69"/>
+<area shape="poly" title=" " alt="" coords="251,47,285,47,285,52,251,52"/>
+<area shape="poly" title=" " alt="" coords="367,30,364,20,373,10,392,5,421,3,455,5,474,13,472,18,454,11,421,8,393,10,375,15,369,21,372,28"/>
+</map>
+</div>
+
+</div>
+</div>
+<hr/>该类的文档由以下文件生成:<ul>
+<li><a class="el" href="RandX_8hpp_source.html">RandX.hpp</a></li>
+<li><a class="el" href="RandX__Cpp17_8hpp_source.html">RandX_Cpp17.hpp</a></li>
+</ul>
+</div><!-- contents -->
+</div><!-- doc-content -->
+<div id="page-nav" class="page-nav-panel">
+<div id="page-nav-resize-handle"></div>
+<div id="page-nav-tree">
+<div id="page-nav-contents">
+</div><!-- page-nav-contents -->
+</div><!-- page-nav-tree -->
+</div><!-- page-nav -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="navelem"><a href="namespaceRandX.html">RandX</a></li><li class="navelem"><a href="classRandX_1_1WeightedIndexDistribution.html">WeightedIndexDistribution</a></li>
+    <li class="footer">制作者 <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.17.0 </li>
+  </ul>
+</div>
+</body>
+</html>

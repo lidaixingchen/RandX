@@ -1,0 +1,13 @@
+<map id="类继承关系图" name="类继承关系图">
+<area shape="rect" id="Node000000" href="$structRandX_1_1detail_1_1AbsorbingZeroStatePolicy.html" title=" " alt="" coords="5,133,188,173"/>
+<area shape="rect" id="Node000001" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01RomuDuoJr_01_4.html" title=" " alt="" coords="253,5,448,45"/>
+<area shape="poly" id="edge1_Node000000_Node000001" title=" " alt="" coords="131,122,179,87,235,55,265,43,267,48,237,60,182,92,134,127"/>
+<area shape="rect" id="Node000002" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoroshiro128StarStar_01_4.html" title=" " alt="" coords="236,69,465,109"/>
+<area shape="poly" id="edge2_Node000000_Node000002" title=" " alt="" coords="189,127,270,107,271,112,191,132"/>
+<area shape="rect" id="Node000003" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoroshiro64StarStar_01_4.html" title=" " alt="" coords="240,133,461,173"/>
+<area shape="poly" id="edge3_Node000000_Node000003" title=" " alt="" coords="202,151,240,151,240,156,202,156"/>
+<area shape="rect" id="Node000004" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoshiro128StarStar_01_4.html" title=" " alt="" coords="243,197,459,237"/>
+<area shape="poly" id="edge4_Node000000_Node000004" title=" " alt="" coords="191,174,271,195,270,200,189,179"/>
+<area shape="rect" id="Node000005" href="$structRandX_1_1detail_1_1EngineStatePolicy_3_01Xoshiro256StarStar_01_4.html" title=" " alt="" coords="243,261,459,301"/>
+<area shape="poly" id="edge5_Node000000_Node000005" title=" " alt="" coords="134,180,182,215,237,247,267,259,265,264,235,252,179,219,131,184"/>
+</map>
