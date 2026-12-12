@@ -289,6 +289,15 @@ namespace
 				const auto sample = RandX::RandWeibull(eng, shape, scale);
 				std::printf("  %" PRIu64 " %a\n", events, static_cast<double>(sample));
 			}
+			constexpr auto max_trials = (std::numeric_limits<std::uint64_t>::max)();
+			constexpr double rare_probability = 0x1p-51;
+			std::printf("[api] RandBinomial full-width trials\n");
+			for (int i = 0; i < count; ++i)
+			{
+				const auto rare = RandX::RandBinomial(eng, max_trials, rare_probability);
+				const auto balanced = RandX::RandBinomial(eng, max_trials, 0.5);
+				std::printf("  %" PRIu64 " %" PRIu64 "\n", rare, balanced);
+			}
 			std::printf("  next=%" PRIu64 "\n", eng());
 		}
 #endif

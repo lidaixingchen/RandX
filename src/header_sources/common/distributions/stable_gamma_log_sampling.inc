@@ -149,22 +149,47 @@
 		}
 
 		template <class T, class Engine>
+		inline std::uint64_t WeibullUniformWord(Engine& engine)
+		{
+			if constexpr (std::is_same_v<T, float> && IsFull32BitEngine<Engine>)
+			{
+				constexpr int shift = std::numeric_limits<std::uint64_t>::digits -
+					std::numeric_limits<std::uint32_t>::digits;
+				return static_cast<std::uint64_t>(engine()) << shift;
+			}
+			else
+				return Generate64Bits(engine);
+		}
+
+		template <class T, class Engine>
 		inline T SampleScaledWeibull(Engine& engine, T shape, T scale)
 		{
 			using WorkT = StableDistributionWorkType<T>;
 			WorkT unit_sample;
 			if (scale < T{1})
 			{
-				const WorkT u = std::generate_canonical<T, std::numeric_limits<T>::digits>(engine);
-				unit_sample = -std::log1p(-u);
+				constexpr int bits = std::numeric_limits<std::uint64_t>::digits;
+				constexpr auto midpoint = std::uint64_t{1} << (bits - 1);
+				const auto word = WeibullUniformWord<T>(engine);
+				// 在整数域取距较近端点的距离，保留最大随机字的补概率。
+				if (word < midpoint)
+					unit_sample = -std::log1p(-std::ldexp(static_cast<WorkT>(word), -bits));
+				else
+				{
+					const auto complement = (std::numeric_limits<std::uint64_t>::max)() - word + 1;
+					unit_sample = -std::log(std::ldexp(static_cast<WorkT>(complement), -bits));
+				}
 				if (std::abs(unit_sample - WorkT{1}) <= std::sqrt(std::numeric_limits<WorkT>::epsilon()))
 				{
-					// u₀ = 1 - exp(-1) 分成最接近的 binary64 值和余项。
+					// u₀ = 1 - exp(-1) 分成 floor(u₀ × 2^64) 对应的格点和余项。
 					// -log(1-u) = 1 - log1p(-e × (u-u₀))，先保留与 1 的微小差量再除以形状。
-					constexpr WorkT center = WorkT{0x1.43a54e4e98864p-1};
+					constexpr std::uint64_t center_word = 0xa1d2a7274c4320e5ULL;
 					constexpr WorkT center_remainder =
-						static_cast<WorkT>(1.24287536727883631677218829607651071655e-17L);
-					const WorkT offset = (u - center) - center_remainder;
+						static_cast<WorkT>(1.46387978293373983365483908042745696670e-20L);
+					const WorkT distance = word >= center_word
+						? static_cast<WorkT>(word - center_word)
+						: -static_cast<WorkT>(center_word - word);
+					const WorkT offset = std::ldexp(distance, -bits) - center_remainder;
 					const WorkT log_unit = std::log1p(-std::log1p(-std::exp(WorkT{1}) * offset));
 					return ExpToPositiveSample<T>(log_unit / shape + std::log(static_cast<WorkT>(scale)));
 				}

@@ -2,11 +2,28 @@
 #define RANDX_TESTS_IMPLEMENTATION_SCALED_ARITHMETIC_CONTRACTS_HPP
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include "doctest.h"
 
 TEST_SUITE("内部/分布辅助计算")
 {
+    TEST_CASE("二项分界点在满幅计数下保留单个样本的对数扰动")
+    {
+        constexpr auto trials = (std::numeric_limits<std::uint64_t>::max)();
+        constexpr auto rank = trials / 2 + 1;
+        constexpr double probability = 0.5;
+        constexpr double scale = static_cast<double>(rank);
+        constexpr double step = 1.0 / scale;
+        // n = 2k - 1 时两个 Gamma 的尺度相等，分界点的对数胜算仅含随机扰动。
+        for (const double delta : {-step, 0.0, step})
+            CHECK(RandX::detail::BinomialPivotLogOdds(trials, rank, probability, scale, delta) == delta);
+
+        // 固定 k 并少一次试验，右侧尺度少 1，合并后应能区分相邻的 n。
+        const double adjacent = RandX::detail::BinomialPivotLogOdds(trials - 1, rank, probability, scale, 0.0);
+        CHECK(adjacent == std::log1p(step));
+    }
+
 	TEST_CASE("StableAffineTransform 区分可表示抵消与真实溢出")
 	{
 		const auto checkType = [](auto type)

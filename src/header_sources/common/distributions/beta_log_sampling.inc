@@ -8,24 +8,8 @@
 		};
 
 		template <class WorkT, class Engine>
-		inline void SampleGammaLogScale(Engine& engine, WorkT shape, DecomposedGammaLog<WorkT>& out)
+		inline WorkT SampleGammaLogFactor(Engine& engine, WorkT d)
 		{
-			WorkT effective_shape = shape;
-			out.shape = shape;
-			if (shape < WorkT{1})
-			{
-				effective_shape = shape + WorkT{1};
-				std::exponential_distribution<WorkT> exp_dist(WorkT{1});
-				out.exp_val = exp_dist(engine);
-				out.has_extra = true;
-			}
-			else
-			{
-				out.exp_val = WorkT{0};
-				out.has_extra = false;
-			}
-
-			const WorkT d = effective_shape - (WorkT{1} / WorkT{3});
 			const WorkT c = (WorkT{1} / WorkT{3}) / std::sqrt(d);
 
 			constexpr std::size_t MaxAttempts = 1000;
@@ -50,10 +34,7 @@
 				const WorkT z2 = z * z;
 				const WorkT z4 = z2 * z2;
 				if (u < WorkT{1} - WorkT{0.0331} * z4)
-				{
-					out.base_log = std::log(d) + log_v;
-					return;
-				}
+					return log_v;
 
 				WorkT diff = WorkT{0};
 				const WorkT abs_cz = std::abs(cz);
@@ -75,13 +56,32 @@
 				}
 
 				if (std::log(u) < diff)
-				{
-					out.base_log = std::log(d) + log_v;
-					return;
-				}
+					return log_v;
 			}
 
-			throw std::runtime_error("RandBeta: Gamma rejection sampling failed to converge");
+			throw std::runtime_error("Gamma rejection sampling failed to converge");
+		}
+
+		template <class WorkT, class Engine>
+		inline void SampleGammaLogScale(Engine& engine, WorkT shape, DecomposedGammaLog<WorkT>& out)
+		{
+			WorkT effective_shape = shape;
+			out.shape = shape;
+			if (shape < WorkT{1})
+			{
+				effective_shape = shape + WorkT{1};
+				std::exponential_distribution<WorkT> exp_dist(WorkT{1});
+				out.exp_val = exp_dist(engine);
+				out.has_extra = true;
+			}
+			else
+			{
+				out.exp_val = WorkT{0};
+				out.has_extra = false;
+			}
+
+			const WorkT d = effective_shape - (WorkT{1} / WorkT{3});
+			out.base_log = std::log(d) + SampleGammaLogFactor(engine, d);
 		}
 
 		template <class WorkT>

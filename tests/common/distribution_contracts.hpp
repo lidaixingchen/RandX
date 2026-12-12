@@ -26,6 +26,44 @@
 #include "integer_distribution_type_contracts.hpp"
 #include "triangular_distribution_contracts.hpp"
 
+namespace RandXTest
+{
+    inline void CheckBinomialMoments(std::uint64_t trials, double probability, int samples)
+    {
+        CAPTURE(trials);
+        CAPTURE(probability);
+        constexpr double confidence_sigmas = 7.0;
+        const double mean = static_cast<double>(trials) * probability;
+        const double variance = mean * (1.0 - probability);
+        RandX::Xoshiro256StarStar engine{TestConstants::kDefaultEngineTestSeed};
+        double centered_sum = 0;
+        double centered_squares = 0;
+        int zeros = 0;
+        int odd = 0;
+        for (int i = 0; i < samples; ++i)
+        {
+            const auto value = RandX::RandBinomial(engine, trials, probability);
+            const double delta = static_cast<double>(value) - mean;
+            centered_sum += delta;
+            centered_squares += delta * delta;
+            zeros += value == 0;
+            odd += static_cast<int>(value % 2);
+        }
+        // 二项分布的四阶中心矩给出以理论均值为中心的平方偏差的方差。
+        const double square_variance = variance *
+            (2.0 * variance + 1.0 - 6.0 * probability * (1.0 - probability));
+        CHECK(std::abs(centered_sum / samples) <= confidence_sigmas * std::sqrt(variance / samples));
+        CHECK(std::abs(centered_squares / samples - variance)
+            <= confidence_sigmas * std::sqrt(square_variance / samples));
+        const double zero_mass = std::exp(static_cast<double>(trials) * std::log1p(-probability));
+        if (zero_mass * samples >= 1)
+            CHECK(std::abs(static_cast<double>(zeros) / samples - zero_mass)
+                <= confidence_sigmas * std::sqrt(zero_mass * (1.0 - zero_mass) / samples));
+        if (probability == 0.5)
+            CHECK(std::abs(odd - samples * 0.5) <= confidence_sigmas * std::sqrt(samples * 0.25));
+    }
+}
+
 TEST_SUITE("公共/基础/分布")
 {
     TEST_CASE("RandBernoulli 与 RandBool 引擎重载等价")
@@ -225,44 +263,20 @@ TEST_SUITE("公共/基础/分布")
     {
         constexpr std::uint64_t unit_trials = std::uint64_t{1} << 60;
         constexpr double probability = 0x1p-60;
-        constexpr int samples = RandXTest::TestConstants::kMonteCarloTrials10000;
-        constexpr double confidence_sigmas = 7.0;
         constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
         const auto saved = RandX::DefaultEngine();
         for (const auto trials : {unit_trials / 2, unit_trials, unit_trials * 2})
         {
-            CAPTURE(trials);
             RandX::Xoshiro256StarStar engine{seed};
             RandX::Reseed(seed);
             const auto first = RandX::RandBinomial(engine, trials, probability);
             CHECK(RandX::RandBinomial(trials, probability) == first);
             CHECK(RandX::DefaultEngine() == engine);
-
-            const double mean = static_cast<double>(trials) * probability;
-            const double variance = mean * (1.0 - probability);
-            const double zero_mass = std::exp(static_cast<double>(trials) * std::log1p(-probability));
-            double sum = 0;
-            double centered_squares = 0;
-            int zeros = 0;
-            for (int i = 0; i < samples; ++i)
-            {
-                const auto value = RandX::RandBinomial(engine, trials, probability);
-                const double delta = static_cast<double>(value) - mean;
-                sum += static_cast<double>(value);
-                centered_squares += delta * delta;
-                zeros += value == 0;
-            }
-            // 二项分布的四阶中心矩给出以理论均值为中心的平方偏差的方差。
-            const double square_variance = variance *
-                (2.0 * variance + 1.0 - 6.0 * probability * (1.0 - probability));
-            CHECK(std::abs(sum / samples - mean) <= confidence_sigmas * std::sqrt(variance / samples));
-            CHECK(std::abs(centered_squares / samples - variance)
-                <= confidence_sigmas * std::sqrt(square_variance / samples));
-            CHECK(std::abs(static_cast<double>(zeros) / samples - zero_mass)
-                <= confidence_sigmas * std::sqrt(zero_mass * (1.0 - zero_mass) / samples));
+            RandXTest::CheckBinomialMoments(trials, probability, RandXTest::TestConstants::kMonteCarloTrials10000);
         }
         RandX::DefaultEngine() = saved;
     }
+
     TEST_CASE("RandBinomial 区分舍入边界与小于一个随机字格宽的事件")
     {
         using RandXTest::ExtendedFixtures::Scripted64BitEngine;
@@ -289,22 +303,66 @@ TEST_SUITE("公共/基础/分布")
     TEST_CASE("RandBinomial 在最小次正规概率处区分期限两侧")
     {
         using RandXTest::ExtendedFixtures::Scripted64BitEngine;
-        constexpr int trial_exponent = std::numeric_limits<std::uint64_t>::digits - 1;
-        constexpr auto trials = std::uint64_t{1} << trial_exponent;
         constexpr auto probability = std::numeric_limits<double>::denorm_min();
         constexpr int word_bits = std::numeric_limits<std::uint64_t>::digits;
-        constexpr int unit_exponent = std::numeric_limits<double>::digits
-            - std::numeric_limits<double>::min_exponent - trial_exponent;
-        constexpr int trailing_bits = word_bits - unit_exponent % word_bits;
-        constexpr auto boundary = std::uint64_t{1} << trailing_bits;
-        for (const auto word : {boundary - boundary / 4, boundary + boundary / 4})
+        for (const int trial_exponent : {0, word_bits - 1})
         {
-            Scripted64BitEngine engine;
-            engine.seq.resize(unit_exponent / word_bits);
-            engine.seq.push_back(word);
-            engine.seq.push_back(engine.max());
-            CHECK(RandX::RandBinomial(engine, trials, probability) == (word < boundary ? 1 : 0));
+            CAPTURE(trial_exponent);
+            const auto trials = std::uint64_t{1} << trial_exponent;
+            const int unit_exponent = std::numeric_limits<double>::digits
+                - std::numeric_limits<double>::min_exponent - trial_exponent;
+            const int trailing_bits = word_bits - unit_exponent % word_bits;
+            const auto boundary = std::uint64_t{1} << trailing_bits;
+            for (const auto word : {boundary - boundary / 4, boundary - 1, boundary, boundary + boundary / 4})
+            {
+                CAPTURE(word);
+                Scripted64BitEngine engine;
+                engine.seq.resize(unit_exponent / word_bits);
+                engine.seq.push_back(word);
+                engine.seq.push_back(engine.max());
+                CHECK(RandX::RandBinomial(engine, trials, probability) == (word < boundary ? 1 : 0));
+            }
         }
+    }
+
+    TEST_CASE("RandBinomial 确定性参数直接返回并保持引擎状态")
+    {
+        using RandXTest::ExtendedFixtures::Scripted64BitEngine;
+        Scripted64BitEngine engine{{0, UINT64_MAX}};
+        CHECK(RandX::RandBinomial(engine, 1, 0.0) == 0);
+        CHECK(RandX::RandBinomial(engine, 1, 1.0) == 1);
+        CHECK(RandX::RandBinomial(engine, 0, 0.5) == 0);
+        CHECK(engine.idx == 0);
+        const auto initial = RandX::DefaultEngine();
+        constexpr auto trials = (std::numeric_limits<std::uint64_t>::max)();
+        CHECK(RandX::RandBinomial(trials, 0.0) == 0);
+        CHECK(RandX::RandBinomial(trials, 1.0) == trials);
+        CHECK(RandX::RandBinomial(0, 0.5) == 0);
+        CHECK(RandX::DefaultEngine() == initial);
+    }
+
+    TEST_CASE("RandBinomial 在最大试验次数下保留概率矩和奇偶性")
+    {
+        constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        constexpr auto trials = (std::numeric_limits<std::uint64_t>::max)();
+        constexpr double rare = 0x1p-51;
+        for (const auto probability : {rare, 0.5})
+            RandXTest::CheckBinomialMoments(trials, probability, RandXTest::TestConstants::kMonteCarloTrials1000);
+        RandX::Xoshiro256StarStar successes{seed}, failures{seed};
+        const auto count = RandX::RandBinomial(successes, trials, rare);
+        CHECK(RandX::RandBinomial(failures, trials, 1.0 - rare) == trials - count);
+        CHECK(successes == failures);
+    }
+
+
+    TEST_CASE("RandBinomial 跨过大计数与等待时间切换点时保持概率矩")
+    {
+        constexpr auto precision_bits = std::numeric_limits<double>::digits - 1;
+        constexpr auto boundary = std::uint64_t{1} << (precision_bits / 2);
+        constexpr double waiting_mean = 16.0;
+        constexpr double switch_probability = waiting_mean / static_cast<double>(boundary);
+        for (const auto trials : {boundary - 1, boundary, boundary + 1})
+            RandXTest::CheckBinomialMoments(trials, switch_probability, RandXTest::TestConstants::kMonteCarloTrials10000);
     }
 
     TEST_CASE("RandBinomial 互补概率保持同一稀有事件和后继状态")

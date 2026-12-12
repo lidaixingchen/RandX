@@ -129,6 +129,31 @@ TEST_SUITE("公共/基础/缩放分布")
         CHECK(engine == direct);
     }
 
+    TEST_CASE("RandWeibull 以满幅引擎的最后一个格子计算缩放尾部")
+    {
+        using Engine32 = RandXTest::ExtendedFixtures::CallCountingEngine<std::uint32_t, 0, UINT32_MAX>;
+        using Engine64 = RandXTest::ExtendedFixtures::CallCountingEngine<std::uint64_t, 0, UINT64_MAX>;
+        // 最大随机字的补概率为 2^(-位宽)，单位指数样本为 位宽 × ln(2)。
+        constexpr float shape32 = 1.0f / 32;
+        constexpr float scale32 = 0x1p-40f;
+        constexpr double reference32 = 1.07155442268839438841e31;
+        Engine32 engine32;
+        engine32.value = engine32.max();
+        const float result32 = RandX::RandWeibull(engine32, shape32, scale32);
+        CHECK(std::abs(result32 / reference32 - 1.0) < 8 * std::numeric_limits<float>::epsilon());
+        CHECK(engine32.call_count == 1);
+
+        constexpr double shape64 = 1.0 / 200;
+        constexpr double scale64 = 0x1p-400;
+        constexpr double reference64 = 9.75188879548563040145e208;
+        Engine64 engine64;
+        engine64.value = engine64.max();
+        const double result64 = RandX::RandWeibull(engine64, shape64, scale64);
+        constexpr double relative_tolerance = 8 * std::numeric_limits<double>::epsilon() / shape64;
+        CHECK(std::abs(result64 / reference64 - 1.0) < relative_tolerance);
+        CHECK(engine64.call_count == 1);
+    }
+
     TEST_CASE("RandWeibull 在单位指数样本接近一时区分相邻的双精度尾部")
     {
         using Engine = RandXTest::ExtendedFixtures::CallCountingEngine<std::uint64_t, 0, UINT64_MAX>;
@@ -149,6 +174,14 @@ TEST_SUITE("公共/基础/缩放分布")
         engine.value += spacing;
         CHECK(RandX::RandWeibull(engine, shape, scale) == (std::numeric_limits<double>::infinity)());
         CHECK(engine.call_count == 2);
+
+        // 随机字的低位区分同一双精度格子内的样本。
+        constexpr std::uint64_t fine_word = 0xa1d2a7274c432100ULL;
+        constexpr double fine_reference = 1.08466208426651872062e-28;
+        engine.value = fine_word;
+        const double fine = RandX::RandWeibull(engine, shape, scale);
+        CHECK(std::abs(std::log(fine) / std::log(fine_reference) - 1.0) < log_tolerance);
+        CHECK(engine.call_count == 3);
     }
 
     TEST_CASE("缩放分布保留单位样本下溢后的有限尾部")

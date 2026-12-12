@@ -19,7 +19,9 @@
 	namespace detail
 	{
 		// @randx-include ../../common/distributions/integer_distribution_traits.inc
-		// @randx-include ../../common/distributions/binomial_sampling.inc
+
+		template <class Engine, class T>
+		inline T SampleBinomial(Engine& engine, T trials, double probability);
 	}
 
 	/// @brief 生成泊松分布随机数
@@ -248,6 +250,7 @@
 		using BetaWorkType = std::conditional_t<std::is_same_v<T, float>, double, T>;
 
 		// @randx-include ../../common/distributions/beta_log_sampling.inc
+		// @randx-include ../../common/distributions/binomial_sampling.inc
 	}
 
 	/// @brief 生成 Beta 分布随机数
