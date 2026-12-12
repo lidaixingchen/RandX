@@ -21,7 +21,7 @@
 		// @randx-include ../../common/distributions/integer_distribution_traits.inc
 
 		template <class Engine, class T>
-		inline T SampleBinomial(Engine& engine, T trials, double probability);
+		inline T SampleBinomialTail(Engine& engine, T trials, double probability);
 	}
 
 	/// @brief 生成泊松分布随机数

@@ -355,6 +355,28 @@ TEST_SUITE("公共/基础/分布")
     }
 
 
+    TEST_CASE("RandBinomial 在常规区间内侧和交替参数下复现标准库序列")
+    {
+        constexpr auto seed = RandXTest::TestConstants::kDefaultEngineTestSeed;
+        const auto saved = RandX::DefaultEngine();
+        RandX::Reseed(seed);
+        RandX::Xoshiro256StarStar engine{seed}, reference{seed};
+        const double limit = std::sqrt(std::numeric_limits<double>::epsilon());
+        const int trials = static_cast<int>(1.0 / limit) - 1;
+        const double lower = std::nextafter(limit, 1.0);
+        const double upper = std::nextafter(1.0 - limit, 0.0);
+        for (const double probability : {lower, 0.5, upper, lower})
+        {
+            CAPTURE(probability);
+            const auto expected = std::binomial_distribution<int>(trials, probability)(reference);
+            CHECK(RandX::RandBinomial(engine, trials, probability) == expected);
+            CHECK(RandX::RandBinomial(trials, probability) == expected);
+            CHECK(engine == reference);
+            CHECK(RandX::DefaultEngine() == reference);
+        }
+        RandX::DefaultEngine() = saved;
+    }
+
     TEST_CASE("RandBinomial 跨过大计数与等待时间切换点时保持概率矩")
     {
         constexpr auto precision_bits = std::numeric_limits<double>::digits - 1;

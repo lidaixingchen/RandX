@@ -4619,8 +4619,20 @@ namespace RandX
 		{
 		};
 
+		template <class T>
+		inline bool UseStandardBinomial(T trials, double probability)
+		{
+			if (trials < 0 || !std::isfinite(probability) || probability < 0.0 || probability > 1.0)
+				throw std::invalid_argument("RandBinomial: invalid t or p");
+
+			// 以双精度有效位的一半划分小概率与大计数，避免补概率或相近的大数相减时丢失精度。
+			const double limit = std::sqrt(std::numeric_limits<double>::epsilon());
+			return trials > 0 && static_cast<double>(trials) < 1.0 / limit &&
+				probability > limit && probability < 1.0 - limit;
+		}
+
 		template <class Engine, class T>
-		inline T SampleBinomial(Engine& engine, T trials, double probability);
+		inline T SampleBinomialTail(Engine& engine, T trials, double probability);
 	}
 
 	/// @brief 生成泊松分布随机数
@@ -4721,9 +4733,12 @@ namespace RandX
 	[[nodiscard]]
 	inline T RandBinomial(T t = 1, double p = 0.5)
 	{
-		if (t < 0 || !std::isfinite(p) || p < 0.0 || p > 1.0)
-			throw std::invalid_argument("RandBinomial: invalid t or p");
-		return detail::SampleBinomial(DefaultEngine(), t, p);
+		if (detail::UseStandardBinomial(t, p))
+		{
+			std::binomial_distribution<T> dist(t, p);
+			return dist(DefaultEngine());
+		}
+		return detail::SampleBinomialTail(DefaultEngine(), t, p);
 	}
 
 	/// @brief 生成二项分布随机数（指定引擎重载）
@@ -4737,9 +4752,12 @@ namespace RandX
 	[[nodiscard]]
 	inline T RandBinomial(Engine& engine, T t = 1, double p = 0.5)
 	{
-		if (t < 0 || !std::isfinite(p) || p < 0.0 || p > 1.0)
-			throw std::invalid_argument("RandBinomial: invalid t or p");
-		return detail::SampleBinomial(engine, t, p);
+		if (detail::UseStandardBinomial(t, p))
+		{
+			std::binomial_distribution<T> dist(t, p);
+			return dist(engine);
+		}
+		return detail::SampleBinomialTail(engine, t, p);
 	}
 
 	/// @brief 生成对数正态分布随机数
@@ -5213,6 +5231,15 @@ namespace RandX
 		template <class Engine, class T>
 		inline T SampleBinomialTail(Engine& engine, T trials, double probability)
 		{
+			if (trials == 0 || probability == 0.0)
+				return T{0};
+			if (probability == 1.0)
+				return trials;
+
+			// 条件概率也可能超过一半。始终在较少的一侧分解，使左侧递归至多保留一半试验。
+			if (probability > 0.5)
+				return static_cast<T>(trials - SampleBinomialTail(engine, trials, 1.0 - probability));
+
 			// 每个等待时间消耗一个或多个随机字。按预期事件数选择逐个等待或次序统计量分解。
 			constexpr double waiting_event_limit = 16;
 			T events = 0;
@@ -5231,10 +5258,10 @@ namespace RandX
 
 				if (log_odds > 0)
 				{
-					// 成功只可能出现在左侧，递归统计其中越过阈值的个数。左侧至多约为原规模的一半。
+					// 成功只可能出现在左侧，递归统计其中越过阈值的个数。
 					const T left = static_cast<T>(rank - 1);
 					const double miss = (1.0 - probability) * -std::expm1(-log_odds);
-					const T failures = SampleBinomial(engine, left, miss);
+					const T failures = SampleBinomialTail(engine, left, miss);
 					return static_cast<T>(events + (left - failures));
 				}
 
@@ -5263,27 +5290,6 @@ namespace RandX
 				++events;
 			}
 			return events;
-		}
-
-		template <class Engine, class T>
-		inline T SampleBinomial(Engine& engine, T trials, double probability)
-		{
-			if (trials == 0 || probability == 0.0)
-				return T{0};
-			if (probability == 1.0)
-				return trials;
-
-			const double rare = (std::min)(probability, 1.0 - probability);
-			// 以双精度有效位的一半划分小概率与大计数，避免补概率或相近的大数相减时丢失精度。
-			const double precision_limit = std::sqrt(std::numeric_limits<double>::epsilon());
-			if (rare > precision_limit && static_cast<double>(trials) < 1.0 / precision_limit)
-			{
-				std::binomial_distribution<T> dist(trials, probability);
-				return dist(engine);
-			}
-
-			const T events = SampleBinomialTail(engine, trials, rare);
-			return probability == rare ? events : static_cast<T>(trials - events);
 		}
 	}
 

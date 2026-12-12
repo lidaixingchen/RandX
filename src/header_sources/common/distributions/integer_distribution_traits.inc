@@ -39,3 +39,15 @@
 			(std::numeric_limits<T>::digits <= std::numeric_limits<std::uint64_t>::digits)>
 		{
 		};
+
+		template <class T>
+		inline bool UseStandardBinomial(T trials, double probability)
+		{
+			if (trials < 0 || !std::isfinite(probability) || probability < 0.0 || probability > 1.0)
+				throw std::invalid_argument("RandBinomial: invalid t or p");
+
+			// 以双精度有效位的一半划分小概率与大计数，避免补概率或相近的大数相减时丢失精度。
+			const double limit = std::sqrt(std::numeric_limits<double>::epsilon());
+			return trials > 0 && static_cast<double>(trials) < 1.0 / limit &&
+				probability > limit && probability < 1.0 - limit;
+		}
