@@ -1,4 +1,4 @@
-#if defined(RANDX_DISTRIBUTION_EXAMPLE_CPP17)
+#if defined(RANDX_EXAMPLE_CPP17) || defined(RANDX_DISTRIBUTION_EXAMPLE_CPP17)
 #include "RandX_Cpp17.hpp"
 #else
 #include "RandX.hpp"

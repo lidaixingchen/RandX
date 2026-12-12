@@ -13,6 +13,8 @@
 #endif
 #include "tests/common/sampling_observations.hpp"
 
+#include <array>
+#include <numeric>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -483,11 +485,83 @@ namespace
 				std::printf("  %d\n", x);
 		}
 	}
+
+#ifndef RANDX_PARITY_HISTORICAL_API_SET
+	constexpr std::size_t kSparsePopulation = 1'000'000'000;
+	constexpr std::size_t kSparseCount = 5;
+	constexpr std::size_t kDensePopulation = 12;
+	constexpr std::size_t kDenseCount = 9;
+
+	template <class Range>
+	void DumpIndices(const Range& values)
+	{
+		for (const auto value : values)
+			std::printf(" %zu", value);
+		std::printf("\n");
+	}
+
+	template <class Engine>
+	void DumpPortableObservations()
+	{
+		Engine engine{kSeed};
+		constexpr std::int64_t lower = (std::numeric_limits<std::int64_t>::min)();
+		constexpr std::int64_t upper = 31;
+		constexpr std::size_t draws = 24;
+		std::printf("[portable] %s\n", RandX::SaveState(engine).c_str());
+		for (std::size_t i = 0; i < draws; ++i)
+			std::printf(" %" PRId64, RandX::portable::RandInt(engine, lower, upper));
+		std::printf("\n");
+		std::array<std::size_t, kDensePopulation> values{};
+		std::iota(values.begin(), values.end(), std::size_t{0});
+		RandX::portable::RandShuffle(engine, values);
+		DumpIndices(values);
+		DumpIndices(RandX::portable::RandSampleIndices(engine, kSparsePopulation, kSparseCount));
+		DumpIndices(RandX::portable::RandSampleIndices(engine, kDensePopulation, kDenseCount));
+		std::printf("  %s\n", RandX::SaveState(engine).c_str());
+	}
+
+	void DumpPortableObservations()
+	{
+		DumpPortableObservations<RandX::Xoshiro128StarStar>();
+		DumpPortableObservations<RandX::Xoshiro256StarStar>();
+	}
+
+	template <class Engine>
+	void DumpSamplingAndStreamObservations()
+	{
+		constexpr std::array weights{1, 0, 3, 7, 5, 0, 2};
+		constexpr std::size_t count = 3;
+		constexpr auto segmentEnd = (std::numeric_limits<std::uint32_t>::max)();
+		RandX::StreamSequence<Engine> streams(kSeed, segmentEnd);
+		RandX::WeightedIndexDistribution distribution(weights);
+		constexpr std::size_t streamsToObserve = 3;
+		for (std::size_t i = 0; i < streamsToObserve; ++i)
+		{
+			auto engine = streams.next();
+			const auto snapshot = RandX::SaveState(engine);
+			std::printf("[stream] %s\n", snapshot.c_str());
+			for (std::size_t j = 0; j < weights.size(); ++j)
+				std::printf(" %zu", distribution(engine));
+			std::printf("\n");
+			DumpIndices(RandX::RandWeightedSampleIndices(engine, weights, count));
+			DumpIndices(RandX::RandSampleIndices(engine, kSparsePopulation, kSparseCount));
+			DumpIndices(RandX::RandSampleIndices(engine, kDensePopulation, kDenseCount));
+			std::printf("  %s\n", RandX::SaveState(engine).c_str());
+			RandX::RestoreState(engine, snapshot);
+			std::printf("  %" PRIu64 "\n", static_cast<std::uint64_t>(engine()));
+		}
+	}
+#endif
 }
 
 int main(int argc, char** argv)
 {
 #ifndef RANDX_PARITY_HISTORICAL_API_SET
+	if (argc == 2 && std::strcmp(argv[1], "--portable-only") == 0)
+	{
+		DumpPortableObservations();
+		return 0;
+	}
 	if (argc == 2 && std::strcmp(argv[1], "--triangular-only") == 0)
 	{
 		DumpTriangularObservations();
@@ -504,7 +578,7 @@ int main(int argc, char** argv)
 #ifdef RANDX_PARITY_HISTORICAL_API_SET
 		std::fprintf(stderr, "usage: gen_parity_sequences --sampling-only\n");
 #else
-		std::fprintf(stderr, "usage: gen_parity_sequences [--sampling-only|--triangular-only]\n");
+		std::fprintf(stderr, "usage: gen_parity_sequences [--sampling-only|--triangular-only|--portable-only]\n");
 #endif
 		return 2;
 	}
@@ -539,5 +613,11 @@ int main(int argc, char** argv)
 	DumpTriangularObservations();
 #endif
 	SamplingObservations::RunDefaultCases();
+#ifndef RANDX_PARITY_HISTORICAL_API_SET
+	DumpPortableObservations();
+	DumpSamplingAndStreamObservations<RandX::Xoshiro128StarStar>();
+	DumpSamplingAndStreamObservations<RandX::Xoroshiro128StarStar>();
+	DumpSamplingAndStreamObservations<RandX::Xoshiro256StarStar>();
+#endif
 	return 0;
 }

@@ -668,21 +668,37 @@ if(RANDX_BUILD_EXAMPLES)
         target_link_libraries(example_${example_name} PRIVATE RandX)
     endforeach()
 
-    # 分布复用示例使用同一来源分别编译两份发布头文件。
-    foreach(distribution_standard IN ITEMS 17 23)
-        set(distribution_target example_distribution_generation_cpp${distribution_standard})
-        add_executable(${distribution_target} examples/distribution_generation.cpp)
-        target_compile_features(${distribution_target} PRIVATE cxx_std_${distribution_standard})
-        target_link_libraries(${distribution_target} PRIVATE RandX_Cpp${distribution_standard})
-        if(distribution_standard EQUAL 17)
-            target_compile_definitions(${distribution_target} PRIVATE RANDX_DISTRIBUTION_EXAMPLE_CPP17)
-        endif()
-        if(MSVC)
-            target_compile_options(${distribution_target} PRIVATE /utf-8)
-            if(distribution_standard EQUAL 23)
-                target_compile_options(${distribution_target} PRIVATE /std:c++23preview)
+    # 公开示例分别包含对应标准的独立头文件。
+    set(RANDX_SHARED_EXAMPLES
+        getting_started
+        distribution_generation
+        weighted_distribution
+        weighted_sampling
+        portable_sampling
+        state_snapshot
+        stream_sequence
+    )
+    foreach(example_name IN LISTS RANDX_SHARED_EXAMPLES)
+        foreach(standard IN ITEMS 17 23)
+            set(example_target example_${example_name}_cpp${standard})
+            add_executable(${example_target} examples/${example_name}.cpp)
+            target_link_libraries(${example_target} PRIVATE RandX_Cpp${standard})
+            set_target_properties(${example_target} PROPERTIES
+                CXX_STANDARD ${standard} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+            if(standard EQUAL 17)
+                target_compile_definitions(${example_target} PRIVATE RANDX_EXAMPLE_CPP17)
             endif()
-        endif()
+            if(MSVC)
+                target_compile_options(${example_target} PRIVATE /utf-8 /permissive-)
+                if(standard EQUAL 23)
+                    target_compile_options(${example_target} PRIVATE /std:c++23preview)
+                endif()
+            endif()
+            if(RANDX_BUILD_TESTS)
+                add_test(NAME ${example_target} COMMAND ${example_target})
+                set_tests_properties(${example_target} PROPERTIES LABELS examples)
+            endif()
+        endforeach()
     endforeach()
 
     # 下游消费者工程构建验证（基于 find_package(RandX CONFIG)）

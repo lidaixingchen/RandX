@@ -7,6 +7,8 @@ on:
       - 'RandX.hpp'
       - 'RandX_Cpp17.hpp'
       - 'README.md'
+      - 'ports/randx/vcpkg.json'
+      - 'vcpkg.json'
       - 'docs/**'
       - 'test_randx.cpp'
       - 'test_randx_cpp17.cpp'
@@ -36,6 +38,8 @@ on:
       - 'RandX.hpp'
       - 'RandX_Cpp17.hpp'
       - 'README.md'
+      - 'ports/randx/vcpkg.json'
+      - 'vcpkg.json'
       - 'docs/**'
       - 'test_randx.cpp'
       - 'test_randx_cpp17.cpp'
@@ -1017,57 +1021,96 @@ jobs:
           name: secure-wipe-final-binary-evidence
           path: build/secure-wipe-audit/
 
-  # 跨标准序列一致性检查：同一生成器分别以 C++23（RandX.hpp）与
-  # C++17（RandX_Cpp17.hpp）编译，固定种子输出各引擎与便捷 API 序列后逐字节比对，
-  # 机械保证「双头文件输出序列完全一致」不变量（KAT 测试保持不变，独立于本 job）
   parity:
     needs: [header-generation-ubuntu, header-generation-windows]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            compiler: g++-14
+          - os: macos-15
+            compiler: clang++
+          - os: windows-2025
+            compiler: cl
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Check GCC 14
-        run: g++-14 --version
-      - name: Build parity generators (C++23 + C++17)
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1
+        if: runner.os == 'Windows'
+      - name: 用 MSVC 构建双标准序列生成器
+        if: runner.os == 'Windows'
+        shell: cmd
         run: |
-          g++-14 -std=c++23 -O2 -Wall -Wextra -I . \
-            -o gen_parity_cpp23 gen_parity_sequences.cpp
-          g++-14 -std=c++17 -O2 -Wall -Wextra -I . -DRANDX_PARITY_CPP17 \
-            -o gen_parity_cpp17 gen_parity_sequences.cpp
-      - name: Generate & compare sequences byte-by-byte
+          cl /nologo /std:c++23preview /permissive- /utf-8 /EHsc /O2 /Fe:gen_parity_cpp23.exe gen_parity_sequences.cpp || exit /b 1
+          cl /nologo /std:c++17 /permissive- /utf-8 /EHsc /O2 /DRANDX_PARITY_CPP17 /Fe:gen_parity_cpp17.exe gen_parity_sequences.cpp
+      - name: 用 GCC 或 Apple Clang 构建双标准序列生成器
+        if: runner.os != 'Windows'
+        env:
+          CXX: ${{ matrix.compiler }}
+        shell: bash
+        run: |
+          libs=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            libs=(-framework Security)
+          fi
+          "$CXX" -std=c++23 -O2 -Wall -Wextra -I . -o gen_parity_cpp23 gen_parity_sequences.cpp "${libs[@]}"
+          "$CXX" -std=c++17 -O2 -Wall -Wextra -I . -DRANDX_PARITY_CPP17 -o gen_parity_cpp17 gen_parity_sequences.cpp "${libs[@]}"
+      - name: 逐字节对照同一工具链的双标准输出
+        shell: bash
         run: |
           ./gen_parity_cpp23 > seq_cpp23.txt
           ./gen_parity_cpp17 > seq_cpp17.txt
           cmp seq_cpp23.txt seq_cpp17.txt
-          echo "Cross-standard sequences are byte-identical ($(wc -c < seq_cpp23.txt) bytes)"
-      - name: Upload sequences on mismatch
+      - name: 对照各标准库共用的固定采样序列
+        shell: bash
+        run: |
+          for standard in 17 23; do
+            "./gen_parity_cpp$standard" --portable-only > "seq_portable$standard.txt"
+            cmake -E compare_files --ignore-eol tests/fixtures/portable_sequences.txt "seq_portable$standard.txt"
+          done
+      - name: 保存序列差异
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: parity-sequences
-          path: |
-            seq_cpp23.txt
-            seq_cpp17.txt
+          name: parity-sequences-${{ matrix.os }}
+          path: seq_*.txt
 
-  # 示例构建覆盖 examples/ 和 gen_sequences.cpp，并运行双版本分布复用示例。
   examples:
     needs: [header-generation-ubuntu, header-generation-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Check GCC 14
-        run: g++-14 --version
-      - name: Configure & build examples
+        with:
+          fetch-depth: 0
+      - name: 使用发布包标签中的独立头文件运行入门示例
         run: |
-          cmake -B build -DRANDX_BUILD_EXAMPLES=ON \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_COMPILER=g++-14
-          cmake --build build
-      - name: Run distribution generation examples
+          tag="v$(python3 -c 'import json; print(json.load(open("ports/randx/vcpkg.json"))["version"])')"
+          echo "Published headers: $tag"
+          mkdir -p build/published
+          for header in RandX.hpp RandX_Cpp17.hpp; do
+            git show "refs/tags/$tag:$header" > "build/published/$header"
+          done
+          g++-14 -std=c++17 -DRANDX_EXAMPLE_CPP17 -Ibuild/published examples/getting_started.cpp -o build/published_cpp17
+          g++-14 -std=c++23 -Ibuild/published examples/getting_started.cpp -o build/published_cpp23
+          build/published_cpp17 > build/replay17.txt
+          build/published_cpp23 > build/replay23.txt
+          cmp build/replay17.txt build/replay23.txt
+      - name: 构建当前源码的全部示例
         run: |
-          build/example_distribution_generation_cpp17
-          build/example_distribution_generation_cpp23
+          cmake -B build/examples -DRANDX_BUILD_EXAMPLES=ON \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14
+          cmake --build build/examples --parallel 2
+      - name: 对照两种标准下的示例输出
+        run: |
+          for example in build/examples/example_*_cpp17; do
+            echo "Run $example"
+            "$example" > build/example17.txt
+            "${example%17}23" > build/example23.txt
+            cmp build/example17.txt build/example23.txt
+          done
 
   installed-consumer-validation:
     name: Installed consumers (${{ matrix.os }})
