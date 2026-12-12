@@ -619,8 +619,8 @@ if(RANDX_BUILD_BENCHMARK)
     randx_add_triangular_benchmark(benchmark_gbench_triangular_cpp17 17 RandX_Cpp17)
     randx_add_triangular_benchmark(benchmark_gbench_triangular_cpp23 23 RandX_Cpp23)
 
-    function(randx_add_stream_initialization_benchmark target_name standard library_target)
-        add_executable(${target_name} benchmarks/stream_initialization_benchmarks.cpp)
+    function(randx_add_observation_benchmark target_name source standard library_target)
+        add_executable(${target_name} ${source})
         if(MSVC)
             target_compile_options(${target_name} PRIVATE /utf-8)
         endif()
@@ -635,16 +635,24 @@ if(RANDX_BUILD_BENCHMARK)
             target_compile_definitions(${target_name} PRIVATE RANDX_BENCHMARK_CPP17)
         endif()
     endfunction()
-    randx_add_stream_initialization_benchmark(
-        randx_stream_initialization_benchmarks_cpp17 17 RandX_Cpp17
-    )
-    randx_add_stream_initialization_benchmark(
-        randx_stream_initialization_benchmarks_cpp23 23 RandX_Cpp23
-    )
+    foreach(standard IN ITEMS 17 23)
+        randx_add_observation_benchmark(
+            randx_stream_initialization_benchmarks_cpp${standard} benchmarks/stream_initialization_benchmarks.cpp
+            ${standard} RandX_Cpp${standard}
+        )
+        randx_add_observation_benchmark(
+            randx_public_api_observation_cpp${standard} benchmarks/public_api_observation_benchmarks.cpp
+            ${standard} RandX_Cpp${standard}
+        )
+    endforeach()
     add_custom_target(randx_stream_initialization_benchmarks
         DEPENDS
             randx_stream_initialization_benchmarks_cpp17
             randx_stream_initialization_benchmarks_cpp23
+    )
+
+    add_custom_target(randx_public_api_observation
+        DEPENDS randx_public_api_observation_cpp17 randx_public_api_observation_cpp23
     )
 endif()
 

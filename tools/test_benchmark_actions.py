@@ -416,6 +416,19 @@ class WorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("node --test tools/test_benchmark_issue.cjs", ci_workflow)
 
+    def test_public_api_observations_use_the_shared_protocol_and_publish_both_standards(self) -> None:
+        workflow_path: Path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "benchmark.yml"
+        workflow: str = workflow_path.read_text(encoding="utf-8")
+        observation: str = workflow.split("  benchmark_plan:\n", maxsplit=1)[0]
+        self.assertIn("--target randx_public_api_observation", observation)
+        self.assertRegex(observation, r"for standard in cpp17 cpp23; do\s+build/triangular/randx_public_api_observation_\$\{standard\}")
+        command: str = observation.split("randx_public_api_observation_${standard}", maxsplit=1)[1]
+        self.assertIn("--benchmark_min_time='${{ steps.protocol.outputs.min_time }}'", command)
+        self.assertIn("--benchmark_repetitions='${{ steps.protocol.outputs.repetitions }}'", command)
+        self.assertIn("build/triangular/public-api/${standard}.json", command)
+        self.assertIn("name: public-api-observations", command)
+        self.assertIn("build/triangular/public-api/*.json", command)
+
     def test_final_job_directly_needs_all_four_measure_jobs(self) -> None:
         workflow_path: Path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "benchmark.yml"
         workflow: str = workflow_path.read_text(encoding="utf-8")

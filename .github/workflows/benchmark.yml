@@ -143,7 +143,7 @@ jobs:
             build/streams/cpp23/*.json
 
   measure_triangular:
-    name: Observe triangular distribution performance
+    name: 观测三角分布和公共接口性能
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -191,6 +191,26 @@ jobs:
             build/triangular/*.json
             build/triangular/*.txt
             build/triangular/compile_commands.json
+
+      - name: 构建并测量双标准公共接口
+        run: |
+          cmake --build build/triangular --target randx_public_api_observation --parallel 1
+          mkdir -p build/triangular/public-api
+          for standard in cpp17 cpp23; do
+            build/triangular/randx_public_api_observation_${standard} \
+              --benchmark_min_time='${{ steps.protocol.outputs.min_time }}' \
+              --benchmark_repetitions='${{ steps.protocol.outputs.repetitions }}' \
+              --benchmark_out="build/triangular/public-api/${standard}.json" --benchmark_out_format=json
+          done
+      - name: 上传公共接口观测数据
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-api-observations
+          path: |
+            build/triangular/public-api/*.json
+            build/triangular/*.txt
+            build/triangular/compile_commands.json
+          if-no-files-found: error
 
   benchmark_plan:
     name: Plan benchmark run
