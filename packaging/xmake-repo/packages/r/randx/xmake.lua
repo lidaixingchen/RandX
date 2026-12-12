@@ -6,6 +6,7 @@ package("randx")
 
     add_urls("https://github.com/lidaixingchen/RandX/archive/refs/tags/v$(version).tar.gz")
 
+    add_versions("2.1.0", "2ceb5d40cabe185972d3b211deea33d87eaa63e03dfc4adf6c73d4fdfd03dfcb")
     add_versions("2.0.0", "5ffe72db4785579eda15cf818399ec25a0237ced7923f3233ea153b9b9f245ed")
     add_versions("1.5.0", "58de552b77cf898b0d744368151d6d38a691e05b040087dbdbacf4bc23f2b5b1")
     add_versions("1.4.3", "2227db348490f72e0aa8aaff923b24b773dec268656ef60bec3fe997e2fbac61")

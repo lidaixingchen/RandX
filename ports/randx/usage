@@ -1,0 +1,11 @@
+在 CMake 项目中加载 RandX，按源文件使用的标准选择一个目标。
+
+    find_package(RandX CONFIG REQUIRED)
+
+C++17 使用 <RandX_Cpp17.hpp>
+
+    target_link_libraries(main PRIVATE RandX::Cpp17)
+
+C++23 使用 <RandX.hpp>
+
+    target_link_libraries(main PRIVATE RandX::Cpp23)
