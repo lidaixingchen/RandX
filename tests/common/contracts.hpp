@@ -5,6 +5,7 @@
 #include "serialization_contracts.hpp"
 #include "state_snapshot_contracts.hpp"
 #include "sampling_contracts.hpp"
+#include "weighted_sampling_contracts.hpp"
 #include "distribution_contracts.hpp"
 #include "weighted_index_distribution_contracts.hpp"
 #include "convenience_contracts.hpp"

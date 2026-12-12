@@ -281,6 +281,10 @@ RandSample(Engine& engine, It first, It last, std::iter_difference_t<It> n);
 
 迭代器代理转换为仅可复制的元素值时，抽样内核在插入期间绑定为 `const T&`，由复制构造写入结果。该路径适用于单元素、全量、稀疏、位图、稠密及输入蓄水池；普通可移动元素保留转发插入。MSVC STL 的独立 vector 复制增长限制同样适用于此类代理，测试清单明确显示对应的条件运行用例。
 
+### RandWeightedSampleIndices
+
+`RandWeightedSampleIndices([engine,] weights, count)` 按剩余权重比例无放回抽取，返回升序排列的 `std::vector<std::size_t>` 原位置索引。请求为零时直接返回。正请求要求所有权重为有限非负值，且正权重位置数至少为 `count`，否则抛 `std::invalid_argument`。选择全部正项时不消耗引擎。部分抽取每个正项使用一个 64 位随机字，极小概率受量化精度限制。详见[带权索引抽样](带权索引抽样.md)。
+
 ### RandShuffle
 
 ```cpp

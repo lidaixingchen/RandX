@@ -14,6 +14,8 @@
 
 // @randx-include sampling/sample.inc
 
+// @randx-include sampling/weighted.inc
+
 // @randx-include convenience/strings.inc
 
 // @randx-include distributions/statistical.inc
