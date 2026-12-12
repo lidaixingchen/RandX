@@ -9,12 +9,41 @@ from unittest.mock import patch
 import check_secure_wipe_codegen as audit
 
 
+TARGET_STACK_OFFSET: int = 0x20
+TARGET_PAIR_BYTES: int = 2
+PAIR_COUNT: int = 2
+SINGLE_COUNT: int = 1
+CODE_ADDRESS_BASE: int = 0x1000
+POINTER_LOOP_START_INDEX: int = 2
+POINTER_LOOP_BACKEDGE: str = f"{CODE_ADDRESS_BASE + POINTER_LOOP_START_INDEX:x} <probe+0x2>"
+POINTER_LOOP_BYTES: int = 4
+INDEXED_LOOP_BYTES: int = 0x29
+HIGH_POINTER_VALUE: int = 0x0000012340001000
+
+
 def function_code(instructions: list[tuple[str, str]]) -> audit.FunctionCode:
     if instructions[-1][0] not in {"ret", "call"}:
         instructions = [*instructions, ("ret", "")]
-    return audit.FunctionCode("probe", 0x1000, [
-        audit.Instruction(0x1000 + index, mnemonic, operands, None, None)
+    return audit.FunctionCode("probe", CODE_ADDRESS_BASE, [
+        audit.Instruction(CODE_ADDRESS_BASE + index, mnemonic, operands, None, None)
         for index, (mnemonic, operands) in enumerate(instructions)])
+
+
+def pointer_byte_loop(
+    copy: tuple[str, str],
+    step: tuple[str, str],
+    comparison: tuple[str, str],
+    store_address: str = "(%rdi)",
+) -> audit.FunctionCode:
+    return function_code([
+        ("lea", f"0x{POINTER_LOOP_BYTES:x}(%rcx),%rdx"),
+        ("mov", "%rcx,%r8"),
+        copy,
+        step,
+        comparison,
+        ("movb", f"$0x0,{store_address}"),
+        ("jne", POINTER_LOOP_BACKEDGE),
+    ])
 
 
 class RangeTests(unittest.TestCase):
@@ -26,10 +55,104 @@ class RangeTests(unittest.TestCase):
     def test_rep_stos_requires_zero_value_and_exact_extent(self):
         code = function_code([("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
             ("mov", "$0x25,%ecx"), ("rep", "stos %al,(%rdi)")])
-        self.assertTrue(audit._covers(code, audit.Address("rsp", 32), 37))
-        self.assertFalse(audit._covers(code, audit.Address("rsp", 32), 38))
+        self.assertTrue(audit._covers(code, audit.Address("rsp", TARGET_STACK_OFFSET), 37))
+        self.assertFalse(audit._covers(code, audit.Address("rsp", TARGET_STACK_OFFSET), 38))
         code.instructions[1] = audit.Instruction(0x1001, "mov", "$0x1,%eax", None, None)
         self.assertFalse(audit._covers(code, audit.Address("rsp", 32), 37))
+
+    def test_nonzero_rep_stos_advances_pointer_and_consumes_count(self):
+        registers: dict[str, audit.Address | audit.Constant | None] = {
+            "rax": audit.Constant(1), "rcx": audit.Constant(PAIR_COUNT),
+            "rdi": audit.Address("rsp", TARGET_STACK_OFFSET),
+        }
+        instruction: audit.Instruction = audit.Instruction(0x1000, "rep", "stos %al,(%rdi)", None, None)
+        audit._execute_register_instruction(instruction, registers)
+        self.assertEqual(registers["rdi"], audit.Address("rsp", TARGET_STACK_OFFSET + PAIR_COUNT))
+        self.assertEqual(registers["rcx"], audit.Constant(0))
+
+        code = function_code([
+            ("lea", "0x20(%rsp),%rdi"), ("mov", "$0x2,%ecx"), ("mov", "$0x1,%eax"),
+            ("rep", "stos %al,(%rdi)"), ("xor", "%eax,%eax"), ("rep", "stos %al,(%rdi)"),
+            ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
+    def test_rep_scan_preserves_possible_remaining_count(self):
+        registers = {"rcx": audit.Constant(PAIR_COUNT), "rdi": audit.Address("arg0")}
+        instruction = audit.Instruction(0x1000, "repz", "scas %es:(%rdi),%al", None, None)
+        audit._execute_register_instruction(instruction, registers)
+        self.assertNotIn("rcx", registers)
+        self.assertNotIn("rdi", registers)
+
+    def test_rep_load_updates_accumulator_knowledge(self):
+        registers = {"rax": audit.Constant(0), "rcx": audit.Constant(SINGLE_COUNT),
+            "rsi": audit.Address("arg0")}
+        instruction = audit.Instruction(0x1000, "rep", "lods %ds:(%rsi),%al", None, None)
+        audit._execute_register_instruction(instruction, registers)
+        self.assertEqual(registers["rcx"], audit.Constant(0))
+        self.assertNotIn("rax", registers)
+        self.assertNotIn("rsi", registers)
+
+    def test_zero_rep_stos_covers_successive_known_pointer_ranges(self):
+        code = function_code([
+            ("lea", "0x20(%rsp),%rdi"), ("mov", "$0x2,%ecx"), ("xor", "%eax,%eax"),
+            ("rep", "stos %al,(%rdi)"), ("mov", "$0x2,%ecx"), ("rep", "stos %al,(%rdi)"),
+            ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), 4)[0], audit.Status.PASS)
+
+    def test_unknown_repeat_count_invalidates_pointer_before_later_stos(self):
+        code = function_code([
+            ("lea", "0x20(%rsp),%rdi"), ("mov", "%rdx,%rcx"), ("mov", "$0x1,%eax"),
+            ("rep", "stos %al,(%rdi)"), ("xor", "%eax,%eax"), ("mov", "$0x2,%ecx"),
+            ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
+    def test_rep_stos_zero_detection_uses_the_stored_element_width(self):
+        cases: tuple[tuple[str, int, str], ...] = (
+            ("$0x100,%rax", 1, "%al"),
+            ("$0x10000,%rax", 2, "%ax"),
+            ("$0x100000000,%rax", 4, "%eax"),
+            ("$0x0,%rax", 8, "%rax"),
+        )
+        for value, byte_width, source in cases:
+            with self.subTest(source=source):
+                code = function_code([
+                    ("lea", "0x20(%rsp),%rdi"), ("mov", value), ("mov", "$0x1,%ecx"),
+                    ("rep", f"stos {source},(%rdi)"), ("ret", ""),
+                ])
+                self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), byte_width)[0], audit.Status.PASS)
+
+    def test_rep_stos_respects_reverse_direction(self):
+        code = function_code([
+            ("lea", "0x21(%rsp),%rdi"), ("mov", "$0x2,%ecx"), ("xor", "%eax,%eax"),
+            ("std", ""), ("rep", "stos %al,(%rdi)"), ("cld", ""), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.PASS)
+
+    def test_unknown_direction_cannot_prove_rep_stos_range(self):
+        code = function_code([
+            ("lea", "0x20(%rsp),%rdi"), ("mov", "$0x2,%ecx"), ("xor", "%eax,%eax"),
+            ("std", ""), ("popfq", ""), ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
+    def test_direction_state_merges_to_unknown_across_branches(self):
+        code = function_code([
+            ("test", "%rdx,%rdx"), ("je", "1004 <probe+0x4>"), ("jmp", "1005 <probe+0x5>"),
+            ("nop", ""), ("std", ""), ("lea", "0x21(%rsp),%rdi"), ("mov", "$0x2,%ecx"),
+            ("xor", "%eax,%eax"), ("rep", "stos %al,(%rdi)"), ("cld", ""), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
+    def test_32_bit_unknown_write_keeps_only_zero_extended_high_bits_known(self):
+        registers: dict[str, audit.Address | audit.Constant | None] = {
+            "rax": audit.Address("arg0"), "rdx": audit.Address("arg1"),
+        }
+        instruction: audit.Instruction = audit.Instruction(0x1000, "movl", "%edx,%eax", None, None)
+        audit._execute_register_instruction(instruction, registers)
+        self.assertEqual(registers["rax"], audit.Constant(0, audit.HIGH_DWORD_MASK))
 
     def test_initialization_does_not_satisfy_post_consume_requirement(self):
         code = function_code([("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
@@ -48,6 +171,64 @@ class RangeTests(unittest.TestCase):
         code = function_code([("mov", "%rcx,0x20(%rsp)"), ("mov", "0x20(%rsp),%rdi"),
             ("xor", "%eax,%eax"), ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
         self.assertTrue(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_overlapping_byte_store_invalidates_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x28(%rsp)"), ("movb", "$0x1,0x29(%rsp)"),
+            ("mov", "0x28(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_same_start_different_width_invalidates_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x28(%rsp)"), ("movl", "$0x1,0x28(%rsp)"),
+            ("mov", "0x28(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_write_to_disjoint_stack_slot_preserves_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x20(%rsp)"), ("movb", "$0x1,0x30(%rsp)"),
+            ("mov", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertTrue(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_partial_width_reload_does_not_preserve_pointer_address(self):
+        code = function_code([("mov", "%rcx,0x20(%rsp)"), ("movl", "0x20(%rsp),%edi"),
+            ("xor", "%eax,%eax"), ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_register_based_stack_store_invalidates_overlapping_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x28(%rsp)"), ("lea", "0x28(%rsp),%rax"),
+            ("movb", "$0x1,0x1(%rax)"), ("mov", "0x28(%rsp),%rdi"),
+            ("xor", "%eax,%eax"), ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_rep_stos_invalidates_overlapping_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x20(%rsp)"), ("lea", "0x20(%rsp),%rdi"),
+            ("xor", "%eax,%eax"), ("mov", "$0x1,%ecx"), ("rep", "stos %al,(%rdi)"),
+            ("mov", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_arithmetic_stack_write_invalidates_overlapping_pointer_spill(self):
+        for mnemonic, operands in (("addb", "$0x1,0x29(%rsp)"),
+                ("subb", "$0x1,0x29(%rsp)"), ("incb", "0x29(%rsp)"),
+                ("andb", "$0x0,0x29(%rsp)"), ("xorb", "$0x1,0x29(%rsp)")):
+            with self.subTest(mnemonic=mnemonic):
+                code = function_code([("mov", "%rcx,0x28(%rsp)"), (mnemonic, operands),
+                    ("mov", "0x28(%rsp),%rdi"), ("xor", "%eax,%eax"),
+                    ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+                self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_negative_index_stack_write_invalidates_overlapping_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x28(%rsp)"), ("mov", "$-0x1,%rax"),
+            ("movb", "$0x1,0x2a(%rsp,%rax,1)"), ("mov", "0x28(%rsp),%rdi"),
+            ("xor", "%eax,%eax"), ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
+
+    def test_scaled_index_wrap_invalidates_overlapping_pointer_spill(self):
+        code = function_code([("mov", "%rcx,0x28(%rsp)"), ("movabs", "$0x2000000000000000,%rax"),
+            ("movb", "$0x1,0x29(%rsp,%rax,8)"), ("mov", "0x28(%rsp),%rdi"),
+            ("xor", "%eax,%eax"), ("mov", "$0x30,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertFalse(audit._covers(code, audit.Address("arg0"), audit.CHACHA_STATE_BYTES))
 
     def test_unknown_configuration_is_undetermined(self):
         self.assertEqual(audit._audit_registered_configuration(
@@ -93,6 +274,129 @@ class RangeTests(unittest.TestCase):
         self.assertTrue(audit._covers(code, audit.Address("rsp", 32), 41))
         self.assertFalse(audit._covers(code, audit.Address("rsp", 32), 42))
 
+    def test_pointer_byte_loop_proves_its_compare_before_store(self):
+        code = function_code([("lea", "0x2(%rcx),%rdx"), ("mov", "%rcx,%r8"),
+            ("mov", "%r8,%rdi"), ("add", "$0x1,%r8"), ("cmp", "%rdx,%r8"),
+            ("movb", "$0x0,(%rdi)"), ("jne", "1002 <probe+0x2>")])
+        wipes = [wipe for wipe in audit.find_byte_zero_loops(code) if wipe.form == "byte-loop"]
+        self.assertTrue(any(wipe.start == audit.Address("arg0") and wipe.size == 2
+                            and wipe.comparison_instruction == 4 for wipe in wipes))
+        self.assertEqual(audit._path_coverage(code, audit.Address("arg0"), 2)[0], audit.Status.PASS)
+
+    def test_pointer_byte_loop_requires_full_width_pointer_operations(self):
+        cases: tuple[tuple[str, tuple[str, str], tuple[str, str], tuple[str, str], str, bool], ...] = (
+            ("implicit full width", ("mov", "%r8,%rdi"), ("add", "$0x1,%r8"),
+             ("cmp", "%rdx,%r8"), "(%rdi)", True),
+            ("explicit full width", ("movq", "%r8,%rdi"), ("addq", "$0x1,%r8"),
+             ("cmpq", "%rdx,%r8"), "(%rdi)", True),
+            ("dword step", ("mov", "%r8,%rdi"), ("addl", "$0x1,%r8d"),
+             ("cmpl", "%edx,%r8d"), "(%rdi)", False),
+            ("dword step with full comparison", ("mov", "%r8,%rdi"),
+             ("addl", "$0x1,%r8d"), ("cmpq", "%rdx,%r8"), "(%rdi)", False),
+            ("dword comparison", ("mov", "%r8,%rdi"), ("addq", "$0x1,%r8"),
+             ("cmpl", "%edx,%r8d"), "(%rdi)", False),
+            ("dword copy", ("mov", "%r8d,%edi"), ("addq", "$0x1,%r8"),
+             ("cmpq", "%rdx,%r8"), "(%rdi)", False),
+            ("non-add step", ("mov", "%r8,%rdi"), ("movq", "$0x1,%r8"),
+             ("cmpq", "%rdx,%r8"), "(%rdi)", False),
+            ("non-cmp bound", ("mov", "%r8,%rdi"), ("addq", "$0x1,%r8"),
+             ("mov", "%rdx,%r8"), "(%rdi)", False),
+            ("dword addressing base", ("mov", "%r8,%rdi"), ("addq", "$0x1,%r8"),
+             ("cmpq", "%rdx,%r8"), "(%edi)", False),
+            ("offset addressing", ("mov", "%r8,%rdi"), ("addq", "$0x1,%r8"),
+             ("cmpq", "%rdx,%r8"), "0x1(%rdi)", False),
+        )
+        for name, copy, step, comparison, store_address, expected in cases:
+            with self.subTest(case=name):
+                code = pointer_byte_loop(copy, step, comparison, store_address)
+                wipes = [wipe for wipe in audit.find_byte_zero_loops(code) if wipe.form == "byte-loop"]
+                self.assertEqual(bool(wipes), expected)
+                status = audit._path_coverage(code, audit.Address("arg0"), POINTER_LOOP_BYTES)[0]
+                self.assertEqual(status == audit.Status.PASS, expected)
+                if expected:
+                    self.assertEqual(wipes[0].comparison_instruction, 4)
+
+    def test_dword_pointer_step_zero_extends_a_high_address(self):
+        registers: dict[str, audit.Address | audit.Constant | None] = {
+            "r8": audit.Address("arg0", HIGH_POINTER_VALUE),
+        }
+        instruction: audit.Instruction = audit.Instruction(CODE_ADDRESS_BASE, "addl", "$0x1,%r8d", None, None)
+        audit._execute_register_instruction(instruction, registers)
+        result = registers["r8"]
+        self.assertEqual(result, audit.Constant(0, audit.HIGH_DWORD_MASK))
+
+    def test_reviewed_pointer_loop_rejects_partial_step_and_comparison_width(self):
+        cases: tuple[tuple[str, tuple[str, str], tuple[str, str], bool], ...] = (
+            ("full width", ("addq", "$0x1,%rdi"), ("cmpq", "%rdx,%rdi"), True),
+            ("dword step", ("addl", "$0x1,%edi"), ("cmpl", "%edx,%edi"), False),
+            ("dword comparison", ("addq", "$0x1,%rdi"), ("cmpl", "%edx,%edi"), False),
+        )
+        for name, step, comparison, expected in cases:
+            with self.subTest(case=name):
+                code = function_code([
+                    ("lea", f"0x{POINTER_LOOP_BYTES:x}(%rcx),%rdx"),
+                    ("mov", "%rcx,%rdi"),
+                    ("movb", "$0x0,(%rdi)"),
+                    step,
+                    comparison,
+                    ("jne", POINTER_LOOP_BACKEDGE),
+                ])
+                wipes = [wipe for wipe in audit.find_reviewed_zero_ranges(code) if wipe.form == "byte-loop"]
+                self.assertEqual(bool(wipes), expected)
+                status = audit._path_coverage(code, audit.Address("arg0"), POINTER_LOOP_BYTES)[0]
+                self.assertEqual(status == audit.Status.PASS, expected)
+
+    def test_indexed_byte_loop_keeps_its_32_bit_counter(self):
+        code = function_code([
+            ("xor", "%eax,%eax"),
+            ("movb", "$0x0,0x20(%rsp,%rax,1)"),
+            ("addl", "$0x1,%eax"),
+            ("cmpl", f"$0x{INDEXED_LOOP_BYTES:x},%eax"),
+            ("jne", "1001 <probe+0x1>"),
+        ])
+        wipes = [wipe for wipe in audit.find_reviewed_zero_ranges(code) if wipe.form == "indexed-byte-loop"]
+        self.assertTrue(any(wipe.size == INDEXED_LOOP_BYTES for wipe in wipes))
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), INDEXED_LOOP_BYTES)[0], audit.Status.PASS)
+
+    def test_pointer_byte_loop_requires_a_comparison_instruction(self):
+        code = function_code([("lea", "0x2(%rcx),%rdx"), ("mov", "%rcx,%r8"),
+            ("mov", "%r8,%rdi"), ("add", "$0x1,%r8"), ("mov", "%rdx,%r8"),
+            ("movb", "$0x0,(%rdi)"), ("jne", "1002 <probe+0x2>")])
+        self.assertEqual(audit._path_coverage(code, audit.Address("arg0"), 2)[0], audit.Status.UNDETERMINED)
+
+    def test_pointer_byte_loop_preserves_its_final_pointer(self):
+        code = function_code([("lea", "0x2(%rcx),%rdx"), ("mov", "%rcx,%r8"),
+            ("mov", "%r8,%rdi"), ("add", "$0x1,%r8"), ("cmp", "%rdx,%r8"),
+            ("movb", "$0x0,(%rdi)"), ("jne", "1002 <probe+0x2>"),
+            ("movb", "$0x0,(%r8)")])
+        self.assertEqual(audit._path_coverage(code, audit.Address("arg0"), 3)[0], audit.Status.PASS)
+
+    def test_material_initialization_loop_precedes_proven_wipe(self):
+        code = function_code([("lea", "0x20(%rsp),%rdi"), ("mov", "$0x2,%ecx"),
+            ("movb", "$0x1,(%rdi)"), ("add", "$0x1,%rdi"),
+            ("sub", "$0x1,%ecx"), ("jne", "1002 <probe+0x2>"),
+            ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x2,%ecx"), ("rep", "stos %al,(%rdi)")])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", 32), 2)[0], audit.Status.PASS)
+
+    def test_pointer_byte_loop_rejects_a_different_store_address(self):
+        code = function_code([("lea", "0x2(%rcx),%rdx"), ("mov", "%rcx,%r8"),
+            ("mov", "%rdx,%rdi"), ("add", "$0x1,%r8"), ("cmp", "%rdx,%r8"),
+            ("movb", "$0x0,(%rdi)"), ("jne", "1002 <probe+0x2>")])
+        self.assertNotEqual(audit._path_coverage(code, audit.Address("arg0"), 2)[0], audit.Status.PASS)
+
+    def test_pointer_byte_loop_rejects_reversed_extent(self):
+        code = function_code([("lea", "-0x2(%rcx),%rdx"), ("mov", "%rcx,%r8"),
+            ("mov", "%r8,%rdi"), ("add", "$0x1,%r8"), ("cmp", "%rdx,%r8"),
+            ("movb", "$0x0,(%rdi)"), ("jne", "1002 <probe+0x2>")])
+        self.assertFalse(any(wipe.form == "byte-loop" for wipe in audit.find_byte_zero_loops(code)))
+        self.assertNotEqual(audit._path_coverage(code, audit.Address("arg0"), 2)[0], audit.Status.PASS)
+
+    def test_indexed_loop_with_wrong_initial_counter_does_not_cover_prefix(self):
+        code = function_code([("mov", "$0x1,%eax"), ("movb", "$0x0,0x20(%rsp,%rax,1)"),
+            ("add", "$0x1,%rax"), ("cmp", "$0x3,%rax"), ("jne", "1001 <probe+0x1>")])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", 32), 3)[0], audit.Status.FAIL)
+
     def test_normal_seed_wipe_does_not_cover_exception_exit(self):
         prefix = [("mov", "%rcx,%rsi"), ("movl", "$0x1,(%rsi)"),
             ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
@@ -120,6 +424,55 @@ class RangeTests(unittest.TestCase):
 
 
 class ControlFlowTests(unittest.TestCase):
+    def test_ax_condition_keeps_its_word_width(self):
+        code = function_code([
+            ("mov", "$0x10000,%rax"), ("test", "%ax,%ax"), ("je", "1007 <probe+0x7>"),
+            ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"), ("mov", "$0x2,%ecx"),
+            ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
+    def test_mixed_byte_writes_preserve_high_byte_position(self):
+        code = function_code([
+            ("mov", "$0x1234,%rax"), ("movb", "$0x56,%ah"), ("movb", "$0x78,%al"),
+            ("cmp", "$0x5678,%rax"), ("jne", "1009 <probe+0x9>"),
+            ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"), ("mov", "$0x2,%ecx"),
+            ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.PASS)
+
+    def test_and_byte_updates_only_the_selected_slice(self):
+        code = function_code([
+            ("mov", "$0x10000,%rax"), ("andb", "$0xff,%al"), ("cmp", "$0x10000,%rax"),
+            ("jne", "1008 <probe+0x8>"), ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x2,%ecx"), ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.PASS)
+
+    def test_and_zero_flag_uses_the_operand_byte_width(self):
+        code = function_code([
+            ("mov", "$0x100,%rax"), ("andb", "%ah,%al"), ("je", "1004 <probe+0x4>"),
+            ("ret", ""), ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"),
+            ("mov", "$0x2,%ecx"), ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.PASS)
+
+    def test_xor_zero_flag_uses_the_high_byte_slice(self):
+        code = function_code([
+            ("mov", "$0x100,%rax"), ("xorb", "%al,%ah"), ("je", "1008 <probe+0x8>"),
+            ("lea", "0x20(%rsp),%rdi"), ("xor", "%eax,%eax"), ("mov", "$0x2,%ecx"),
+            ("rep", "stos %al,(%rdi)"), ("ret", ""), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.PASS)
+
+    def test_mask_of_unknown_pointer_keeps_both_zero_flag_paths(self):
+        code = function_code([
+            ("lea", "0x20(%rsp),%rdi"), ("and", "$0x1,%ecx"), ("test", "%ecx,%ecx"),
+            ("je", "1007 <probe+0x7>"), ("xor", "%eax,%eax"), ("mov", "$0x2,%ecx"),
+            ("rep", "stos %al,(%rdi)"), ("ret", ""),
+        ])
+        self.assertEqual(audit._path_coverage(code, audit.Address("rsp", TARGET_STACK_OFFSET), TARGET_PAIR_BYTES)[0], audit.Status.FAIL)
+
     def test_unconditional_jump_over_wipe_fails(self):
         code = function_code([("jmp", "1005 <probe+0x5>"), ("lea", "0x20(%rsp),%rdi"),
             ("xor", "%eax,%eax"), ("mov", "$0x25,%ecx"), ("rep", "stos %al,(%rdi)"), ("ret", "")])

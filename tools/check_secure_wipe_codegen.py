@@ -27,6 +27,16 @@ CHACHA_SEED_BYTES = 32 + 12
 DIRECT_MATERIAL_BYTES = 37
 SCOPED_MATERIAL_BYTES = 43
 EXCEPTION_MATERIAL_BYTES = 41
+REGISTER_BITS = 64
+DWORD_BITS = 32
+WORD_BITS = 16
+BYTE_BITS = 8
+REGISTER_MASK = (1 << REGISTER_BITS) - 1
+DWORD_SIGN_BIT = 1 << (DWORD_BITS - 1)
+DF_CLEAR = 0
+DF_SET = 1
+FIRST_EXTENDED_REGISTER = 8
+GENERAL_REGISTER_COUNT = 16
 
 PROBE_SOURCE = pathlib.Path("tests/security/secure_wipe_codegen.cpp")
 HEADER_NAMES = {
@@ -89,6 +99,7 @@ class Address:
 @dataclasses.dataclass(frozen=True)
 class Constant:
     value: int
+    known_mask: int = REGISTER_MASK
 
 
 @dataclasses.dataclass(frozen=True)
@@ -116,6 +127,7 @@ class WipeRange:
     first_instruction: int
     last_instruction: int
     form: str
+    comparison_instruction: int | None = None
 
 
 @dataclasses.dataclass
@@ -179,15 +191,329 @@ def parse_objdump(text: str) -> list[FunctionCode]:
     return functions
 
 
-def _register(value: str) -> str | None:
+def _register_views() -> dict[str, tuple[str, int, int]]:
+    views: dict[str, tuple[str, int, int]] = {}
+    legacy = {
+        "rax": ("eax", "ax", "al", "ah"),
+        "rbx": ("ebx", "bx", "bl", "bh"),
+        "rcx": ("ecx", "cx", "cl", "ch"),
+        "rdx": ("edx", "dx", "dl", "dh"),
+        "rsi": ("esi", "si", "sil", None),
+        "rdi": ("edi", "di", "dil", None),
+        "rbp": ("ebp", "bp", "bpl", None),
+        "rsp": ("esp", "sp", "spl", None),
+    }
+    for parent, aliases in legacy.items():
+        dword, word, low_byte, high_byte = aliases
+        views[parent] = (parent, 0, REGISTER_BITS)
+        views[dword] = (parent, 0, DWORD_BITS)
+        views[word] = (parent, 0, WORD_BITS)
+        views[low_byte] = (parent, 0, BYTE_BITS)
+        if high_byte is not None:
+            views[high_byte] = (parent, BYTE_BITS, BYTE_BITS)
+    for number in range(FIRST_EXTENDED_REGISTER, GENERAL_REGISTER_COUNT):
+        parent = f"r{number}"
+        views[parent] = (parent, 0, REGISTER_BITS)
+        views[f"{parent}d"] = (parent, 0, DWORD_BITS)
+        views[f"{parent}w"] = (parent, 0, WORD_BITS)
+        views[f"{parent}b"] = (parent, 0, BYTE_BITS)
+    return views
+
+
+REGISTER_VIEWS = _register_views()
+REGISTER_WIDTHS = {"b": BYTE_BITS, "w": WORD_BITS, "l": DWORD_BITS, "q": REGISTER_BITS}
+LOW_DWORD_MASK = (1 << DWORD_BITS) - 1
+HIGH_DWORD_MASK = REGISTER_MASK ^ LOW_DWORD_MASK
+
+
+def _register_view(value: str) -> tuple[str, int, int] | None:
     match = re.fullmatch(r"%([a-z][a-z0-9]*)", value.strip(), flags=re.IGNORECASE)
     if not match:
         return None
-    name = match.group(1).lower()
-    aliases = {"eax": "rax", "ax": "rax", "al": "rax", "ecx": "rcx", "cl": "rcx", "edx": "rdx", "dl": "rdx", "edi": "rdi", "esi": "rsi", "ebx": "rbx"}
-    if name in aliases:
-        return aliases[name]
-    return re.sub(r"^(r\d+)[dwb]$", r"\1", name)
+    return REGISTER_VIEWS.get(match.group(1).lower())
+
+
+def _register(value: str) -> str | None:
+    view = _register_view(value)
+    return view[0] if view is not None else None
+
+
+def _full_width_register(value: str) -> str | None:
+    view = _register_view(value)
+    if view is None or view[1] != 0 or view[2] != REGISTER_BITS:
+        return None
+    return view[0]
+
+
+def _mnemonic_base(mnemonic: str) -> str | None:
+    for base in ("movabs", "mov", "add", "sub", "inc", "and", "xor", "cmp", "test", "lea"):
+        if mnemonic == base:
+            return base
+        suffix = mnemonic[len(base):] if mnemonic.startswith(base) else ""
+        if suffix in REGISTER_WIDTHS:
+            return base
+    return None
+
+
+def _instruction_width(instruction: Instruction, operands: tuple[str, ...]) -> int | None:
+    base = _mnemonic_base(instruction.mnemonic)
+    suffix = instruction.mnemonic[len(base):] if base is not None else ""
+    explicit_width = REGISTER_WIDTHS.get(suffix)
+    operand_widths = [view[2] for operand in operands if (view := _register_view(operand)) is not None]
+    if explicit_width is not None:
+        if any(width != explicit_width for width in operand_widths):
+            return None
+        return explicit_width
+    if operand_widths and len(set(operand_widths)) == 1:
+        return operand_widths[0]
+    return None
+
+
+def _read_register(operand: str, registers: dict[str, Address | Constant | None]) -> Address | Constant | None:
+    view = _register_view(operand)
+    if view is None:
+        return None
+    parent, offset, width = view
+    value = registers.get(parent)
+    if isinstance(value, Address):
+        return value if offset == 0 and width == REGISTER_BITS else None
+    if not isinstance(value, Constant):
+        return None
+    mask = (1 << width) - 1
+    return Constant((value.value >> offset) & mask, (value.known_mask >> offset) & mask)
+
+
+def _read_operand(
+    operand: str,
+    registers: dict[str, Address | Constant | None],
+    width: int | None,
+    *,
+    sign_extend_immediate: bool = False,
+) -> Address | Constant | None:
+    register_value = _read_register(operand, registers)
+    if register_value is not None:
+        view = _register_view(operand)
+        return register_value if view is not None and view[2] == width else None
+    immediate = _immediate(operand)
+    if immediate is None or width is None:
+        return None
+    if sign_extend_immediate and width == REGISTER_BITS and 0 <= immediate <= LOW_DWORD_MASK:
+        immediate &= LOW_DWORD_MASK
+        if immediate & DWORD_SIGN_BIT:
+            immediate -= 1 << DWORD_BITS
+    mask = (1 << width) - 1
+    return Constant(immediate & mask, mask)
+
+
+def _is_exact_constant(value: object, width: int = REGISTER_BITS) -> bool:
+    return isinstance(value, Constant) and value.known_mask & ((1 << width) - 1) == (1 << width) - 1
+
+
+def _write_register(
+    registers: dict[str, Address | Constant | None],
+    operand: str,
+    value: Address | Constant | None,
+) -> None:
+    view = _register_view(operand)
+    if view is None:
+        return
+    parent, offset, width = view
+    if width == REGISTER_BITS:
+        if isinstance(value, Address):
+            registers[parent] = value
+        elif isinstance(value, Constant):
+            registers[parent] = Constant(value.value & REGISTER_MASK, value.known_mask & REGISTER_MASK)
+        else:
+            registers.pop(parent, None)
+        return
+    if width == DWORD_BITS:
+        if isinstance(value, Address):
+            registers[parent] = Constant(0, HIGH_DWORD_MASK)
+        elif isinstance(value, Constant):
+            registers[parent] = Constant(value.value & LOW_DWORD_MASK,
+                (value.known_mask & LOW_DWORD_MASK) | HIGH_DWORD_MASK)
+        else:
+            registers[parent] = Constant(0, HIGH_DWORD_MASK)
+        return
+
+    field_mask = ((1 << width) - 1) << offset
+    previous = registers.get(parent)
+    if isinstance(previous, Address):
+        previous = None
+    if isinstance(previous, Constant):
+        previous_value = previous.value
+        previous_known = previous.known_mask
+    else:
+        previous_value = 0
+        previous_known = 0
+    if isinstance(value, Constant):
+        source_mask = (1 << width) - 1
+        source_value = value.value & source_mask
+        source_known = value.known_mask & source_mask
+    else:
+        source_value = 0
+        source_known = 0
+    result_value = (previous_value & ~field_mask) | (source_value << offset)
+    result_known = (previous_known & ~field_mask) | (source_known << offset)
+    if result_known:
+        registers[parent] = Constant(result_value & REGISTER_MASK, result_known & REGISTER_MASK)
+    else:
+        registers.pop(parent, None)
+
+
+def _refine_register(
+    registers: dict[str, Address | Constant | None],
+    operand: str,
+    value: Address | Constant | None,
+) -> None:
+    view = _register_view(operand)
+    if view is None:
+        return
+    parent, offset, width = view
+    if width == REGISTER_BITS:
+        if value is not None:
+            _write_register(registers, operand, value)
+        return
+    if isinstance(value, Address):
+        return
+    previous = registers.get(parent)
+    if isinstance(previous, Address):
+        return
+    field_mask = ((1 << width) - 1) << offset
+    previous_value = previous.value if isinstance(previous, Constant) else 0
+    previous_known = previous.known_mask if isinstance(previous, Constant) else 0
+    source_mask = (1 << width) - 1
+    source_value = value.value & source_mask if isinstance(value, Constant) else 0
+    source_known = value.known_mask & source_mask if isinstance(value, Constant) else 0
+    result_known = (previous_known & ~field_mask) | (source_known << offset)
+    if result_known:
+        result_value = (previous_value & ~field_mask) | (source_value << offset)
+        registers[parent] = Constant(result_value & REGISTER_MASK, result_known & REGISTER_MASK)
+
+
+def _bit_constant(value: Address | Constant | None, width: int) -> Constant:
+    if isinstance(value, Constant):
+        return Constant(value.value & ((1 << width) - 1), value.known_mask & ((1 << width) - 1))
+    return Constant(0, 0)
+
+
+def _and_constants(left: Address | Constant | None, right: Address | Constant | None, width: int) -> Constant:
+    mask = (1 << width) - 1
+    left_bits = _bit_constant(left, width)
+    right_bits = _bit_constant(right, width)
+    known_zero = ((left_bits.known_mask & ~left_bits.value)
+        | (right_bits.known_mask & ~right_bits.value)) & mask
+    known_one = left_bits.known_mask & left_bits.value & right_bits.known_mask & right_bits.value & mask
+    return Constant(known_one, known_zero | known_one)
+
+
+def _xor_constants(left: Address | Constant | None, right: Address | Constant | None, width: int) -> Constant:
+    mask = (1 << width) - 1
+    left_bits = _bit_constant(left, width)
+    right_bits = _bit_constant(right, width)
+    known = left_bits.known_mask & right_bits.known_mask & mask
+    return Constant((left_bits.value ^ right_bits.value) & known, known)
+
+
+def _rep_stos_source(instruction: Instruction) -> tuple[str, int] | None:
+    if instruction.mnemonic not in {"rep", "repz"}:
+        return None
+    match = re.fullmatch(
+        r"\s*stos([bwlq])?\s+(%[a-z][a-z0-9]*)\s*,\s*\(%rdi\)\s*",
+        instruction.operands,
+        flags=re.IGNORECASE,
+    )
+    if match is None:
+        return None
+    source = match.group(2)
+    view = _register_view(source)
+    suffix_width = REGISTER_WIDTHS.get((match.group(1) or "").lower())
+    if view is None or view[0] != "rax" or view[1] != 0 or view[2] not in {BYTE_BITS, WORD_BITS, DWORD_BITS, REGISTER_BITS}:
+        return None
+    width = suffix_width if suffix_width is not None else view[2]
+    if width != view[2]:
+        return None
+    return source, width
+
+
+def _rep_string_width(instruction: Instruction) -> int | None:
+    match = re.match(r"\s*(?:movs|cmps|scas|lods|stos)([bwlq])?\b", instruction.operands, flags=re.IGNORECASE)
+    if match is None:
+        return None
+    suffix = (match.group(1) or "").lower()
+    return REGISTER_WIDTHS.get(suffix)
+
+
+def _rep_is_stos(instruction: Instruction) -> bool:
+    return instruction.mnemonic in {"rep", "repz"} and re.match(
+        r"\s*stos(?:[bwlq])?\b", instruction.operands, flags=re.IGNORECASE
+    ) is not None
+
+
+def _rep_string_operation(instruction: Instruction) -> str | None:
+    if instruction.mnemonic not in {"rep", "repz", "repnz"}:
+        return None
+    match = re.match(r"\s*(movs|cmps|scas|lods|stos)(?:[bwlq])?\b", instruction.operands, flags=re.IGNORECASE)
+    return match.group(1).lower() if match is not None else None
+
+
+def _apply_rep_stos(instruction: Instruction, registers: dict[str, Address | Constant | None]) -> None:
+    source = _rep_stos_source(instruction)
+    count = registers.get("rcx")
+    pointer = registers.get("rdi")
+    direction = registers.get("__df", Constant(DF_CLEAR))
+    known_count = count.value & REGISTER_MASK if _is_exact_constant(count) else None
+    known_direction = direction.value if _is_exact_constant(direction, BYTE_BITS) else None
+    width = source[1] if source is not None else None
+    _invalidate_repeated_stack_write(registers, "rdi", count, width, direction)
+    if known_count == 0:
+        next_pointer = pointer
+    elif (known_count is not None and width is not None and known_direction in {DF_CLEAR, DF_SET}
+            and isinstance(pointer, Address)):
+        delta = known_count * (width // BYTE_BITS)
+        next_pointer = pointer.add(-delta if known_direction else delta)
+    elif (known_count is not None and width is not None and known_direction in {DF_CLEAR, DF_SET}
+            and _is_exact_constant(pointer)):
+        delta = known_count * (width // BYTE_BITS)
+        signed_delta = -delta if known_direction else delta
+        next_pointer = Constant((pointer.value + signed_delta) & REGISTER_MASK)
+    else:
+        next_pointer = None
+    if next_pointer is None:
+        registers.pop("rdi", None)
+    else:
+        registers["rdi"] = next_pointer
+    registers["rcx"] = Constant(0)
+
+
+def _apply_repeat(instruction: Instruction, registers: dict[str, Address | Constant | None]) -> None:
+    operation = _rep_string_operation(instruction)
+    if operation == "stos":
+        _apply_rep_stos(instruction, registers)
+        return
+    if operation is None:
+        return
+    count = registers.get("rcx")
+    if operation == "movs":
+        _invalidate_repeated_stack_write(
+            registers,
+            "rdi",
+            count,
+            _rep_string_width(instruction),
+            registers.get("__df", Constant(DF_CLEAR)),
+        )
+    if _is_exact_constant(count) and count.value & REGISTER_MASK == 0:
+        return
+    if operation in {"cmps", "scas"}:
+        registers.pop("rcx", None)
+    else:
+        registers["rcx"] = Constant(0)
+    if operation in {"movs", "cmps", "scas"}:
+        registers.pop("rdi", None)
+    if operation in {"movs", "cmps", "lods"}:
+        registers.pop("rsi", None)
+    if operation == "lods":
+        registers.pop("rax", None)
 
 
 def _immediate(value: str) -> int | None:
@@ -209,6 +535,98 @@ def _memory(value: str) -> tuple[int, str, str | None, int] | None:
     displacement = int(match.group(1), 0) if match.group(1) else 0
     scale = int(match.group(4) or "1")
     return displacement, match.group(2).lower(), match.group(3).lower() if match.group(3) else None, scale
+
+
+def _full_width_memory_address(memory: tuple[int, str, str | None, int]) -> bool:
+    _, base, index, _ = memory
+    return (_full_width_register(f"%{base}") is not None
+            and (index is None or _full_width_register(f"%{index}") is not None))
+
+
+def _stack_memory_base(
+    memory: tuple[int, str, str | None, int],
+    registers: dict[str, Address | Constant | None],
+) -> str | None:
+    base_register = _register(f"%{memory[1]}")
+    if base_register in {"rsp", "rbp"}:
+        return base_register
+    base_value = registers.get(base_register or "")
+    if isinstance(base_value, Address) and base_value.base in {"rsp", "rbp"}:
+        return base_value.base
+    return None
+
+
+def _stack_memory_address(
+    memory: tuple[int, str, str | None, int],
+    registers: dict[str, Address | Constant | None],
+) -> Address | None:
+    displacement, raw_base, raw_index, scale = memory
+    base_register = _register(f"%{raw_base}")
+    if base_register is None:
+        return None
+    if raw_index is not None:
+        index_register = _register(f"%{raw_index}")
+        index_value = registers.get(index_register or "")
+        if not _is_exact_constant(index_value):
+            return None
+        displacement += (index_value.value & REGISTER_MASK) * scale
+    displacement &= REGISTER_MASK
+    if displacement & (1 << (REGISTER_BITS - 1)):
+        displacement -= 1 << REGISTER_BITS
+    if base_register in {"rsp", "rbp"}:
+        return Address(base_register, displacement)
+    base_value = registers.get(base_register)
+    if isinstance(base_value, Address) and base_value.base in {"rsp", "rbp"}:
+        return base_value.add(displacement)
+    return None
+
+
+def _stack_slot_key(address: Address, size: int) -> str:
+    return f"memory:{address.base}:{address.offset}:{size}"
+
+
+def _invalidate_stack_slots(
+    registers: dict[str, Address | Constant | None],
+    address: Address,
+    size: int | None,
+) -> None:
+    if size is None or size <= 0:
+        ranges: tuple[int, int] | None = None
+    else:
+        ranges = (address.offset, address.offset + size)
+    for key in tuple(registers):
+        if not key.startswith("memory:"):
+            continue
+        _, base, raw_start, raw_size = key.split(":", 3)
+        if base != address.base:
+            continue
+        slot_start = int(raw_start)
+        slot_size = int(raw_size)
+        if ranges is None or slot_start < ranges[1] and ranges[0] < slot_start + slot_size:
+            registers.pop(key, None)
+
+
+def _invalidate_repeated_stack_write(
+    registers: dict[str, Address | Constant | None],
+    pointer_register: str,
+    count: Address | Constant | None,
+    element_width: int | None,
+    direction: Address | Constant | None,
+) -> None:
+    pointer = registers.get(pointer_register)
+    if not isinstance(pointer, Address) or pointer.base not in {"rsp", "rbp"}:
+        return
+    if _is_exact_constant(count) and count.value & REGISTER_MASK == 0:
+        return
+    if (not _is_exact_constant(count) or element_width is None
+            or not _is_exact_constant(direction, BYTE_BITS)
+            or direction.value not in {DF_CLEAR, DF_SET}):
+        _invalidate_stack_slots(registers, pointer, None)
+        return
+    element_size = element_width // BYTE_BITS
+    extent = (count.value & REGISTER_MASK) * element_size
+    start = pointer.offset if direction.value == DF_CLEAR else pointer.offset - extent + element_size
+    _invalidate_stack_slots(registers, Address(pointer.base, start), extent)
 
 
 def _split_operands(operands: str) -> tuple[str, ...]:
@@ -234,7 +652,7 @@ def _normalize_symbol(value: object) -> str:
 
 def _execute_register_instruction(
     instruction: Instruction,
-    registers: dict[str, Address | Constant],
+    registers: dict[str, Address | Constant | None],
 ) -> None:
     mnemonic = instruction.mnemonic
     operands = _split_operands(instruction.operands)
@@ -244,96 +662,158 @@ def _execute_register_instruction(
             clobbered = ("rax", "rcx", "rdx", "r8")
         for register in clobbered:
             registers.pop(register, None)
+        if registers.get("__df", Constant(DF_CLEAR)) != Constant(DF_CLEAR):
+            registers["__df"] = None
         return
-    if mnemonic in {"lea", "leaq", "leal"} and len(operands) == 2:
+    if mnemonic in {"cld", "std"}:
+        registers["__df"] = Constant(DF_SET if mnemonic == "std" else DF_CLEAR)
+        return
+    if mnemonic in {"popf", "popfq", "iret", "iretq", "sysret", "sysretq"}:
+        registers["__df"] = None
+    if mnemonic in {"rep", "repz", "repnz"}:
+        _apply_repeat(instruction, registers)
+        return
+    base = _mnemonic_base(mnemonic)
+    if base in {"add", "sub", "inc", "and", "xor"} and operands:
+        memory = _memory(operands[-1])
+        if memory is not None:
+            stack_base = _stack_memory_base(memory, registers)
+            if stack_base is not None:
+                address = _stack_memory_address(memory, registers)
+                width = _instruction_width(instruction, operands)
+                size = width // BYTE_BITS if width is not None else None
+                if address is None:
+                    _invalidate_stack_slots(registers, Address(stack_base), None)
+                else:
+                    _invalidate_stack_slots(registers, address, size)
+    if base == "lea" and len(operands) == 2:
         memory = _memory(operands[0])
-        destination = _register(operands[1])
-        if destination is None or memory is None or memory[2] is not None:
-            if destination is not None:
-                registers.pop(destination, None)
+        destination_view = _register_view(operands[1])
+        width = _instruction_width(instruction, operands)
+        if destination_view is None or memory is None or memory[2] is not None:
+            if destination_view is not None:
+                _write_register(registers, operands[1], None)
+            return
+        if width != REGISTER_BITS:
+            _write_register(registers, operands[1], None)
             return
         displacement, base_register, _, _ = memory
         base_value = registers.get(base_register)
         if base_register in {"rsp", "rbp"}:
-            registers[destination] = Address(base_register, displacement)
+            _write_register(registers, operands[1], Address(base_register, displacement))
         elif isinstance(base_value, Address):
-            registers[destination] = base_value.add(displacement)
+            _write_register(registers, operands[1], base_value.add(displacement))
         else:
-            registers.pop(destination, None)
+            _write_register(registers, operands[1], None)
         return
-    if mnemonic.startswith("mov") and len(operands) == 2:
-        destination = _register(operands[1])
-        if destination is None:
+    if base in {"mov", "movabs"} and len(operands) == 2:
+        destination_view = _register_view(operands[1])
+        width = _instruction_width(instruction, operands)
+        if destination_view is None:
             memory = _memory(operands[1])
-            source = registers.get(_register(operands[0]) or "")
-            if memory is not None and memory[1] in {"rsp", "rbp"} and memory[2] is None:
-                key = f"memory:{memory[1]}:{memory[0]}"
-                if source is not None:
-                    registers[key] = source
-                else:
-                    registers.pop(key, None)
+            source_view = _register_view(operands[0])
+            source_width = source_view[2] if source_view is not None else width
+            source = _read_operand(operands[0], registers, source_width)
+            if memory is not None:
+                stack_base = _stack_memory_base(memory, registers)
+                if stack_base is not None:
+                    address = _stack_memory_address(memory, registers)
+                    slot_size = source_width // BYTE_BITS if source_width is not None else None
+                    if address is None:
+                        _invalidate_stack_slots(registers, Address(stack_base), None)
+                    else:
+                        _invalidate_stack_slots(registers, address, slot_size)
+                        if slot_size is not None and source is not None:
+                            registers[_stack_slot_key(address, slot_size)] = source
             return
-        source_register = _register(operands[0])
-        source_value = _immediate(operands[0])
-        if source_register is not None and source_register in registers:
-            registers[destination] = registers[source_register]
-        elif source_value is not None:
-            registers[destination] = Constant(source_value)
-        else:
+        if width is None:
+            _write_register(registers, operands[1], None)
+            return
+        source_view = _register_view(operands[0])
+        if source_view is not None and source_view[2] != width:
+            _write_register(registers, operands[1], None)
+            return
+        source_value = _read_operand(operands[0], registers, width)
+        if source_value is None:
             memory = _memory(operands[0])
-            saved = registers.get(f"memory:{memory[1]}:{memory[0]}") if memory is not None and memory[2] is None else None
-            if saved is not None:
-                registers[destination] = saved
-            else:
-                registers.pop(destination, None)
+            address = _stack_memory_address(memory, registers) if memory is not None else None
+            if address is not None and width % BYTE_BITS == 0:
+                source_value = registers.get(_stack_slot_key(address, width // BYTE_BITS))
+        _write_register(registers, operands[1], source_value)
         return
     if mnemonic == "xchg" and len(operands) == 2 and operands[0] == operands[1]:
         return
-    if mnemonic in {"add", "addq", "sub", "subq", "inc", "incq"} and operands:
-        destination = _register(operands[-1])
-        if destination is None:
+    if base in {"add", "sub", "inc"} and operands:
+        destination_view = _register_view(operands[-1])
+        width = _instruction_width(instruction, operands)
+        if destination_view is None or width is None:
             return
-        amount = 1 if mnemonic.startswith("inc") else _immediate(operands[0])
-        source_register = _register(operands[0])
-        source_value = registers.get(source_register or "")
-        old_value = registers.get(destination)
-        if mnemonic.startswith("sub") and isinstance(old_value, Address) and isinstance(source_value, Address) and old_value.base == source_value.base:
-            registers[destination] = Constant(old_value.offset - source_value.offset)
+        destination = operands[-1]
+        old_value = _read_operand(destination, registers, width)
+        source_value = Constant(1) if base == "inc" else _read_operand(
+            operands[0], registers, width, sign_extend_immediate=True
+        )
+        if base == "sub" and isinstance(old_value, Address) and isinstance(source_value, Address) and old_value.base == source_value.base:
+            _write_register(registers, destination, Constant((old_value.offset - source_value.offset) & ((1 << width) - 1)))
             return
-        if amount is None and isinstance(source_value, Constant):
-            amount = source_value.value
-        if amount is None:
-            registers.pop(destination, None)
+        if isinstance(old_value, Address) and isinstance(source_value, Constant) and _is_exact_constant(source_value, width) and width == REGISTER_BITS:
+            amount = source_value.value & REGISTER_MASK
+            if operands and _immediate(operands[0]) is not None:
+                amount = _immediate(operands[0]) or 0
+                if amount < 0:
+                    amount &= REGISTER_MASK
+            signed_amount = amount if amount < (1 << (width - 1)) else amount - (1 << width)
+            _write_register(registers, destination, old_value.add(-signed_amount if base == "sub" else signed_amount))
             return
-        if mnemonic.startswith("sub"):
-            amount = -amount
-        old_value = registers.get(destination)
-        if isinstance(old_value, Address):
-            registers[destination] = old_value.add(amount)
-        elif isinstance(old_value, Constant):
-            registers[destination] = Constant(old_value.value + amount)
-        else:
-            registers.pop(destination, None)
+        if isinstance(old_value, Constant) and isinstance(source_value, Constant):
+            mask = (1 << width) - 1
+            if _is_exact_constant(old_value, width) and _is_exact_constant(source_value, width):
+                result = old_value.value - source_value.value if base == "sub" else old_value.value + source_value.value
+                _write_register(registers, destination, Constant(result & mask, mask))
+                return
+            if _is_exact_constant(source_value, width) and source_value.value & mask == 0:
+                _write_register(registers, destination, old_value)
+                return
+        _write_register(registers, destination, None)
         return
-    if mnemonic.startswith("and") and len(operands) == 2:
-        destination = _register(operands[1])
-        mask = _immediate(operands[0])
-        value = registers.get(destination or "")
-        if destination is not None and mask is not None and isinstance(value, Constant):
-            registers[destination] = Constant(value.value & mask)
+    if base == "and" and len(operands) == 2:
+        width = _instruction_width(instruction, operands)
+        if width is None:
             return
-    if mnemonic.startswith("xor") and len(operands) == 2:
-        left = _register(operands[0])
-        right = _register(operands[1])
-        if left is not None and left == right:
-            registers[right] = Constant(0)
+        destination_value = _read_operand(operands[1], registers, width)
+        source_value = _read_operand(operands[0], registers, width, sign_extend_immediate=True)
+        result = _and_constants(destination_value, source_value, width)
+        destination_view = _register_view(operands[1])
+        if destination_view is not None and isinstance(destination_value, Address) and isinstance(source_value, Constant):
+            width_mask = (1 << width) - 1
+            if source_value.value & width_mask == width_mask:
+                _write_register(registers, operands[1], destination_value)
+                return
+        if destination_view is not None:
+            _write_register(registers, operands[1], result)
             return
-    if mnemonic.startswith("cmp") or mnemonic.startswith("test") or mnemonic.startswith("j") or mnemonic.startswith("nop"):
+    if base == "xor" and len(operands) == 2:
+        width = _instruction_width(instruction, operands)
+        if width is None:
+            return
+        left_view = _register_view(operands[0])
+        right_view = _register_view(operands[1])
+        if left_view is not None and left_view == right_view:
+            _write_register(registers, operands[1], Constant(0, (1 << width) - 1))
+            return
+        left = _read_operand(operands[0], registers, width, sign_extend_immediate=True)
+        right = _read_operand(operands[1], registers, width)
+        if _register_view(operands[1]) is not None:
+            _write_register(registers, operands[1], _xor_constants(left, right, width))
+            return
+    if base in {"cmp", "test"} or mnemonic.startswith("j") or mnemonic.startswith("nop"):
+        return
+    if mnemonic in {"cld", "std", "rep", "repz", "repnz"}:
         return
     if operands:
-        destination = _register(operands[-1])
-        if destination is not None:
-            registers.pop(destination, None)
+        destination_view = _register_view(operands[-1])
+        if destination_view is not None:
+            _write_register(registers, operands[-1], None)
 
 
 def _loop_back_target(instruction: Instruction) -> int | None:
@@ -345,8 +825,8 @@ def _loop_back_target(instruction: Instruction) -> int | None:
 
 def find_byte_zero_loops(function: FunctionCode) -> list[WipeRange]:
     """识别已登记 GCC x86-64 逐字节 volatile 擦除循环。"""
-    registers: dict[str, Address | Constant] = {"rcx": Address("arg0"), "rdx": Address("arg1")}
-    states: list[dict[str, Address | Constant]] = []
+    registers: dict[str, Address | Constant | None] = {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}
+    states: list[dict[str, Address | Constant | None]] = []
     for instruction in function.instructions:
         states.append(dict(registers))
         _execute_register_instruction(instruction, registers)
@@ -359,7 +839,10 @@ def find_byte_zero_loops(function: FunctionCode) -> list[WipeRange]:
         if len(operands) != 2 or _immediate(operands[0]) != 0:
             continue
         target_memory = _memory(operands[1])
-        if target_memory is None or target_memory[2] is not None:
+        if (target_memory is None or target_memory[0] != 0 or target_memory[2] is not None
+                or not _full_width_memory_address(target_memory)
+                or _mnemonic_base(instruction.mnemonic) != "mov"
+                or _instruction_width(instruction, operands) != BYTE_BITS):
             continue
         backedge = _loop_back_target(function.instructions[index + 1])
         copy_ins = function.instructions[index - 3]
@@ -372,13 +855,22 @@ def find_byte_zero_loops(function: FunctionCode) -> list[WipeRange]:
         compare_operands = _split_operands(compare_ins.operands)
         if len(copy_operands) != 2 or len(add_operands) != 2 or len(compare_operands) != 2:
             continue
-        source_pointer = _register(copy_operands[0])
-        target_pointer = _register(copy_operands[1])
-        incremented_pointer = _register(add_operands[1])
-        stored_pointer = target_memory[1]
+        if (_mnemonic_base(copy_ins.mnemonic) != "mov"
+                or _instruction_width(copy_ins, copy_operands) != REGISTER_BITS
+                or _mnemonic_base(add_ins.mnemonic) != "add"
+                or _instruction_width(add_ins, add_operands) != REGISTER_BITS
+                or _mnemonic_base(compare_ins.mnemonic) != "cmp"
+                or _instruction_width(compare_ins, compare_operands) != REGISTER_BITS):
+            continue
+        source_pointer = _full_width_register(copy_operands[0])
+        target_pointer = _full_width_register(copy_operands[1])
+        incremented_pointer = _full_width_register(add_operands[1])
+        stored_pointer = _full_width_register(f"%{target_memory[1]}")
         if source_pointer is None or source_pointer != incremented_pointer or target_pointer != stored_pointer:
             continue
         if _immediate(add_operands[0]) != 1 or _register(compare_operands[1]) != source_pointer:
+            continue
+        if _full_width_register(compare_operands[0]) is None or _full_width_register(compare_operands[1]) != source_pointer:
             continue
         start = states[index - 3].get(source_pointer)
         end_register = _register(compare_operands[0])
@@ -388,14 +880,15 @@ def find_byte_zero_loops(function: FunctionCode) -> list[WipeRange]:
         size = end.offset - start.offset
         if size <= 0:
             continue
-        wipes.append(WipeRange(start, size, index - 3, index + 1, "byte-loop"))
+        wipes.append(WipeRange(start, size, index - 3, index + 1, "byte-loop",
+            comparison_instruction=index - 1))
     return wipes + find_reviewed_zero_ranges(function)
 
 
 def find_reviewed_zero_ranges(function: FunctionCode) -> list[WipeRange]:
     """识别 Windows x64 的 rep stos 与逐字节展开循环。"""
-    registers: dict[str, Address | Constant] = {"rcx": Address("arg0"), "rdx": Address("arg1")}
-    snapshots: list[dict[str, Address | Constant]] = []
+    registers: dict[str, Address | Constant | None] = {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}
+    snapshots: list[dict[str, Address | Constant | None]] = []
     stores: list[tuple[int, Address]] = []
     ranges: list[WipeRange] = []
     addresses = {instruction.address: index for index, instruction in enumerate(function.instructions)}
@@ -440,6 +933,8 @@ def find_reviewed_zero_ranges(function: FunctionCode) -> list[WipeRange]:
             memory = _memory(operands[1])
             if memory is not None:
                 displacement, base, index_register, scale = memory
+                if not _full_width_memory_address(memory):
+                    continue
                 indexed = registers.get(index_register or "")
                 if index_register is not None and not isinstance(indexed, Constant):
                     continue
@@ -453,14 +948,15 @@ def find_reviewed_zero_ranges(function: FunctionCode) -> list[WipeRange]:
         target = _loop_back_target(instruction)
         first = addresses.get(target or -1)
         if first is not None and first < index and index > 0:
+            comparison_instruction = function.instructions[index - 1]
             comparison = _split_operands(function.instructions[index - 1].operands)
-            if len(comparison) == 2:
-                left = _register(comparison[0])
-                right = _register(comparison[1])
-                left_value = registers.get(left or "")
-                right_value = registers.get(right or "")
+            comparison_width = _instruction_width(comparison_instruction, comparison)
+            if len(comparison) == 2 and _mnemonic_base(comparison_instruction.mnemonic) == "cmp":
+                counter_view = _register_view(comparison[1])
                 immediate = _immediate(comparison[0])
-                if immediate is not None and right is not None:
+                if (immediate is not None and counter_view is not None
+                        and comparison_width == counter_view[2]):
+                    right = counter_view[0]
                     start_counter = snapshots[first].get(right)
                     finish_counter = registers.get(right)
                     loop_stores = [(position, pointer) for position, pointer in stores if first <= position < index]
@@ -470,20 +966,29 @@ def find_reviewed_zero_ranges(function: FunctionCode) -> list[WipeRange]:
                         offsets = {pointer.offset - origin.offset for _, pointer in loop_stores if pointer.base == origin.base}
                         span = immediate - start_counter.value
                         if step > 0 and span > 0 and span % step == 0 and offsets == set(range(step)):
-                            ranges.append(WipeRange(origin, span, first, index, "indexed-byte-loop"))
+                            ranges.append(WipeRange(origin, span, first, index, "indexed-byte-loop",
+                                comparison_instruction=index - 1))
                     registers[right] = Constant(immediate)
-                elif isinstance(left_value, Address) and isinstance(right_value, Address):
-                    for pointer_register, end in ((left, right_value), (right, left_value)):
-                        start = snapshots[first].get(pointer_register or "")
-                        finish = registers.get(pointer_register or "")
-                        if not isinstance(start, Address) or not isinstance(finish, Address) or start.base != end.base:
-                            continue
-                        stride = finish.offset - start.offset
-                        span = end.offset - start.offset
-                        offsets = {pointer.offset - start.offset for position, pointer in stores if first <= position < index and pointer.base == start.base}
-                        if stride > 0 and span > 0 and span % stride == 0 and offsets == set(range(stride)):
-                            ranges.append(WipeRange(start, span, first, index, "byte-loop"))
-                            registers[pointer_register] = end
+                elif (comparison_width == REGISTER_BITS
+                        and _full_width_register(comparison[0]) is not None
+                        and _full_width_register(comparison[1]) is not None):
+                    left = _full_width_register(comparison[0])
+                    right = _full_width_register(comparison[1])
+                    left_value = registers.get(left or "")
+                    right_value = registers.get(right or "")
+                    if isinstance(left_value, Address) and isinstance(right_value, Address):
+                        for pointer_register, end in ((left, right_value), (right, left_value)):
+                            start = snapshots[first].get(pointer_register or "")
+                            finish = registers.get(pointer_register or "")
+                            if not isinstance(start, Address) or not isinstance(finish, Address) or start.base != end.base:
+                                continue
+                            stride = finish.offset - start.offset
+                            span = end.offset - start.offset
+                            offsets = {pointer.offset - start.offset for position, pointer in stores if first <= position < index and pointer.base == start.base}
+                            if stride > 0 and span > 0 and span % stride == 0 and offsets == set(range(stride)):
+                                ranges.append(WipeRange(start, span, first, index, "byte-loop",
+                                    comparison_instruction=index - 1))
+                                registers[pointer_register] = end
         _execute_register_instruction(instruction, registers)
     merged: list[WipeRange] = []
     for item in ranges:
@@ -500,7 +1005,7 @@ def _function(functions: Iterable[FunctionCode], name: str) -> FunctionCode | No
 
 
 def _memory_accesses(function: FunctionCode) -> list[tuple[int, Address, bool]]:
-    registers: dict[str, Address | Constant] = {"rcx": Address("arg0"), "rdx": Address("arg1")}
+    registers: dict[str, Address | Constant | None] = {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}
     accesses: list[tuple[int, Address, bool]] = []
     for index, instruction in enumerate(function.instructions):
         operands = _split_operands(instruction.operands)
@@ -706,31 +1211,65 @@ def _range_mask(address: Address, size: int, wipe: WipeRange) -> int:
     return ((1 << (end - start)) - 1) << (start - address.offset)
 
 
-def _zero_flag(instruction: Instruction, registers: dict[str, Address | Constant], previous: bool | None) -> bool | None:
+def _zero_flag_from_bits(value: Constant, width: int) -> bool | None:
+    mask = (1 << width) - 1
+    known_one = value.value & value.known_mask & mask
+    if known_one:
+        return False
+    possible_one = (value.value | ~value.known_mask) & mask
+    return True if possible_one == 0 else None
+
+
+def _zero_flag(instruction: Instruction, registers: dict[str, Address | Constant | None], previous: bool | None) -> bool | None:
     operands = _split_operands(instruction.operands)
-    if instruction.mnemonic.startswith(("cmp", "test")) and len(operands) == 2:
-        values = [Constant(_immediate(op)) if _immediate(op) is not None else registers.get(_register(op) or "") for op in operands]
-        if all(isinstance(value, Constant) for value in values):
-            return (values[0].value & values[1].value) == 0 if instruction.mnemonic.startswith("test") else values[0] == values[1]
-        if instruction.mnemonic.startswith("cmp") and all(isinstance(value, Address) for value in values) and values[0].base == values[1].base:
-            return values[0] == values[1]
-        return None
-    if instruction.mnemonic.startswith("and") and len(operands) == 2:
-        value, mask = registers.get(_register(operands[1]) or ""), _immediate(operands[0])
-        return (value.value & mask) == 0 if isinstance(value, Constant) and mask is not None else None
-    if instruction.mnemonic.startswith("xor") and len(operands) == 2 and operands[0] == operands[1]:
-        return True
-    if instruction.mnemonic.startswith(("mov", "lea", "j", "nop")):
+    base = _mnemonic_base(instruction.mnemonic)
+    if base in {"cmp", "test", "and", "xor"} and len(operands) == 2:
+        width = _instruction_width(instruction, operands)
+        if width is None:
+            return None
+        left = _read_operand(operands[0], registers, width, sign_extend_immediate=True)
+        right = _read_operand(operands[1], registers, width, sign_extend_immediate=True)
+        if base == "cmp":
+            if isinstance(left, Constant) and isinstance(right, Constant):
+                mask = (1 << width) - 1
+                jointly_known = left.known_mask & right.known_mask & mask
+                if (left.value ^ right.value) & jointly_known:
+                    return False
+                return True if jointly_known == mask else None
+            if isinstance(left, Address) and isinstance(right, Address) and left.base == right.base:
+                return left == right
+            if operands[0] == operands[1]:
+                return True
+            return None
+        if base == "test":
+            result = _and_constants(left, right, width)
+        elif base == "and":
+            result = _and_constants(right, left, width)
+        elif _register_view(operands[0]) == _register_view(operands[1]) and _register_view(operands[0]) is not None:
+            return True
+        else:
+            result = _xor_constants(left, right, width)
+        return _zero_flag_from_bits(result, width)
+    if base in {"mov", "movabs", "lea"} or instruction.mnemonic.startswith(("j", "nop")) or instruction.mnemonic in {"cld", "std"} or _rep_is_stos(instruction):
         return previous
     return None
 
 
-def _actual_zero_range(instruction: Instruction, registers: dict[str, Address | Constant], index: int) -> WipeRange | None:
-    if instruction.mnemonic == "rep" and instruction.operands.startswith("stos "):
-        value, pointer, count = registers.get("rax"), registers.get("rdi"), registers.get("rcx")
-        width = 1 if "%al" in instruction.operands else (4 if "%eax" in instruction.operands else 8)
-        if value == Constant(0) and isinstance(pointer, Address) and isinstance(count, Constant) and count.value > 0:
-            return WipeRange(pointer, count.value * width, index, index, "rep-stos")
+def _actual_zero_range(instruction: Instruction, registers: dict[str, Address | Constant | None], index: int) -> WipeRange | None:
+    source = _rep_stos_source(instruction)
+    if source is not None:
+        source_register, width = source
+        value = _read_operand(source_register, registers, width)
+        pointer, count = registers.get("rdi"), registers.get("rcx")
+        direction = registers.get("__df", Constant(DF_CLEAR))
+        if (_is_exact_constant(value, width) and value.value & ((1 << width) - 1) == 0
+                and isinstance(pointer, Address) and _is_exact_constant(count)
+                and count.value & REGISTER_MASK > 0 and _is_exact_constant(direction, BYTE_BITS)
+                and direction.value in {DF_CLEAR, DF_SET}):
+            iterations = count.value & REGISTER_MASK
+            total_size = iterations * (width // BYTE_BITS)
+            first_offset = pointer.offset - (iterations - 1) * (width // BYTE_BITS) if direction.value else pointer.offset
+            return WipeRange(Address(pointer.base, first_offset), total_size, index, index, "rep-stos")
     operands = _split_operands(instruction.operands)
     if instruction.mnemonic != "movb" or len(operands) != 2 or _immediate(operands[0]) != 0:
         return None
@@ -739,17 +1278,24 @@ def _actual_zero_range(instruction: Instruction, registers: dict[str, Address | 
         return None
     displacement, base, indexed, scale = memory
     if indexed:
-        value = registers.get(indexed)
-        if not isinstance(value, Constant):
+        index_view = REGISTER_VIEWS.get(indexed)
+        if index_view is None or index_view[2] != REGISTER_BITS:
+            return None
+        value = registers.get(index_view[0])
+        if not _is_exact_constant(value):
             return None
         displacement += value.value * scale
-    pointer = Address(base, displacement) if base in {"rsp", "rbp"} else registers.get(base)
+    base_view = REGISTER_VIEWS.get(base)
+    if base_view is not None and base_view[2] != REGISTER_BITS and base not in {"rsp", "rbp"}:
+        return None
+    base_register = base_view[0] if base_view is not None else base
+    pointer = Address(base, displacement) if base in {"rsp", "rbp"} else registers.get(base_register)
     if isinstance(pointer, Address):
         return WipeRange(pointer if base in {"rsp", "rbp"} else pointer.add(displacement), 1, index, index, "byte-store")
     return None
 
 
-def _loop_entry_matches(function: FunctionCode, wipe: WipeRange, registers: dict[str, Address | Constant]) -> bool:
+def _loop_entry_matches(function: FunctionCode, wipe: WipeRange, registers: dict[str, Address | Constant | None]) -> bool:
     initial = dict(registers)
     actual: WipeRange | None = None
     for index in range(wipe.first_instruction, wipe.last_instruction):
@@ -763,7 +1309,14 @@ def _loop_entry_matches(function: FunctionCode, wipe: WipeRange, registers: dict
     final = dict(registers)
     for instruction in function.instructions[wipe.first_instruction:wipe.last_instruction]:
         _execute_register_instruction(instruction, final)
-    comparison = _split_operands(function.instructions[wipe.last_instruction - 1].operands)
+    comparison_index = wipe.comparison_instruction
+    if (comparison_index is None
+            or not wipe.first_instruction <= comparison_index < wipe.last_instruction):
+        return False
+    comparison_instruction = function.instructions[comparison_index]
+    if not comparison_instruction.mnemonic.startswith("cmp"):
+        return False
+    comparison = _split_operands(comparison_instruction.operands)
     if len(comparison) != 2:
         return False
     for position in (0, 1):
@@ -776,7 +1329,7 @@ def _loop_entry_matches(function: FunctionCode, wipe: WipeRange, registers: dict
             continue
         if isinstance(start, Address) and isinstance(limit, Address) and start.base == limit.base and limit.offset - start.offset == wipe.size:
             return True
-        if isinstance(start, Constant) and isinstance(limit, Constant) and limit.value - start.value == wipe.size:
+        if _is_exact_constant(start) and _is_exact_constant(limit) and limit.value - start.value == wipe.size:
             return True
     return False
 
@@ -836,8 +1389,8 @@ def _path_coverage(
 
     full_mask = (1 << size) - 1
     initial_active = not require_trigger
-    pending = [(start, 0, initial_active, 0, {"rcx": Address("arg0"), "rdx": Address("arg1")}, None)]
-    visited: dict[tuple[int, int, bool, int], tuple[dict[str, Address | Constant], bool | None]] = {}
+    pending = [(start, 0, initial_active, 0, {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}, None)]
+    visited: dict[tuple[int, int, bool, int], tuple[dict[str, Address | Constant | None], bool | None]] = {}
     errors = unresolved_ranges.copy()
     active_exits = 0
     boundaries = 0
@@ -848,7 +1401,10 @@ def _path_coverage(
         state = (index, covered, active, active_loops)
         previous = visited.get(state)
         if previous is not None:
+            incoming_direction = registers.get("__df", Constant(DF_CLEAR))
+            previous_direction = previous[0].get("__df", Constant(DF_CLEAR))
             registers = {name: value for name, value in registers.items() if previous[0].get(name) == value}
+            registers["__df"] = previous_direction if previous_direction == incoming_direction else None
             zero_flag = zero_flag if previous[1] == zero_flag else None
             if previous == (registers, zero_flag):
                 continue
@@ -873,9 +1429,6 @@ def _path_coverage(
             covered |= _range_mask(address, size, actual)
         zero_flag = _zero_flag(instruction, registers, zero_flag)
         _execute_register_instruction(instruction, registers)
-        if actual is not None and actual.form == "rep-stos":
-            registers["rdi"] = actual.start.add(actual.size)
-            registers["rcx"] = Constant(0)
 
         edges, terminal, error = _control_edges(function, index, exit_kind == "exception")
         if instruction.mnemonic in {"je", "jz", "jne", "jnz"} and zero_flag is not None and index not in loop_closes:
@@ -883,6 +1436,11 @@ def _path_coverage(
             edges = [(target, kind) for target, kind in edges if kind == ("taken" if taken else "fallthrough")]
         if index in loop_closes:
             edges = [(target, kind) for target, kind in edges if kind == "fallthrough"]
+        if (index not in loop_closes and index > 0
+                and any(destination <= index for destination, _ in edges)
+                and _actual_zero_range(function.instructions[index - 1], registers, index - 1) is not None):
+            errors.append("逐字节擦除回边缺少范围证明")
+            continue
         if error:
             errors.append(error)
             continue
@@ -904,29 +1462,34 @@ def _path_coverage(
                     edge_loops &= ~(1 << loop_id)
             next_registers = dict(registers)
             equal_edge = (instruction.mnemonic in {"je", "jz"} and edge_kind == "taken") or (instruction.mnemonic in {"jne", "jnz"} and edge_kind == "fallthrough")
-            if equal_edge and index not in loop_closes and index > 0 and function.instructions[index - 1].mnemonic.startswith("cmp"):
-                comparison = _split_operands(function.instructions[index - 1].operands)
-                if len(comparison) == 2:
-                    for position in (0, 1):
-                        operand = comparison[position]
-                        if not re.fullmatch(r"%r(?:[abcd]x|[sd]i|[bs]p|\d+)", operand):
-                            continue
-                        counter = _register(operand)
-                        other = comparison[1 - position]
-                        value = Constant(_immediate(other)) if _immediate(other) is not None else registers.get(_register(other) or "")
-                        if counter and isinstance(value, (Address, Constant)):
-                            next_registers[counter] = value
+            if equal_edge and index not in loop_closes and index > 0:
+                comparison_instruction = function.instructions[index - 1]
+                if _mnemonic_base(comparison_instruction.mnemonic) == "cmp":
+                    comparison = _split_operands(comparison_instruction.operands)
+                    width = _instruction_width(comparison_instruction, comparison)
+                    if len(comparison) == 2:
+                        for position in (0, 1):
+                            operand = comparison[position]
+                            if _register_view(operand) is None:
+                                continue
+                            other = comparison[1 - position]
+                            value = _read_operand(other, registers, width, sign_extend_immediate=True)
+                            _refine_register(next_registers, operand, value)
             for loop_id in loop_closes.get(index, ()):
                 first, _, _, _ = loop_specs[loop_id]
-                comparison = _split_operands(function.instructions[index - 1].operands)
+                comparison_index = loop_ranges[loop_id].comparison_instruction
+                if comparison_index is None:
+                    continue
+                comparison = _split_operands(function.instructions[comparison_index].operands)
                 if len(comparison) == 2:
                     for counter_position in (0, 1):
                         counter = _register(comparison[counter_position])
                         other = comparison[1 - counter_position]
-                        limit = Constant(_immediate(other)) if _immediate(other) is not None else registers.get(_register(other) or "")
+                        limit = _read_operand(other, registers, _instruction_width(
+                            function.instructions[comparison_index], comparison), sign_extend_immediate=True)
                         modifies_counter = any(item.mnemonic.startswith(("add", "inc")) and _register(_split_operands(item.operands)[-1]) == counter for item in function.instructions[first:index])
-                        if counter and modifies_counter and isinstance(limit, (Address, Constant)):
-                            next_registers[counter] = limit
+                        if counter and modifies_counter:
+                            _refine_register(next_registers, comparison[counter_position], limit)
             pending.append((destination, edge_coverage, active, edge_loops, next_registers, zero_flag))
 
     if errors:
@@ -1051,19 +1614,21 @@ def _initialization_checks(functions: list[FunctionCode]) -> dict[str, dict[str,
 def _post_consume_check(function: FunctionCode, expected_size: int, exit_kind: str = "normal") -> tuple[Status, str]:
     if not function.instructions:
         return Status.UNDETERMINED, "探针函数没有可解析的最终机器码"
-    registers: dict[str, Address | Constant] = {"rcx": Address("arg0"), "rdx": Address("arg1")}
+    registers: dict[str, Address | Constant | None] = {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}
     consumers: list[tuple[int, Address, int]] = []
     for index, instruction in enumerate(function.instructions):
         if _loop_back_target(instruction) is not None and index > 0:
             comparison = _split_operands(function.instructions[index - 1].operands)
             if len(comparison) == 2:
-                limit, counter = _immediate(comparison[0]), _register(comparison[1])
-                if limit is not None and counter is not None:
-                    registers[counter] = Constant(limit)
+                counter_operand = comparison[1]
+                width = _instruction_width(function.instructions[index - 1], comparison)
+                limit = _read_operand(comparison[0], registers, width, sign_extend_immediate=True)
+                if _register_view(counter_operand) is not None and limit is not None:
+                    _refine_register(registers, counter_operand, limit)
         if instruction.mnemonic == "call" and "consumeBytes" in instruction.operands:
             pointer = registers.get("rcx")
             length = registers.get("rdx")
-            if isinstance(pointer, Address) and isinstance(length, Constant):
+            if isinstance(pointer, Address) and _is_exact_constant(length):
                 consumers.append((index, pointer, length.value))
         _execute_register_instruction(instruction, registers)
     for consume_index, pointer, length in consumers:
@@ -1110,13 +1675,13 @@ def audit_disassembly(text: str, unwind_text: str = "", triangular: bool = True,
         statuses.append(Status.UNDETERMINED)
         reasons.append("缺少初始化负对照探针")
     else:
-        registers = {"rcx": Address("arg0"), "rdx": Address("arg1")}
+        registers = {"rcx": Address("arg0"), "rdx": Address("arg1"), "__df": Constant(DF_CLEAR)}
         consumers: list[tuple[int, Address, int]] = []
         for index, instruction in enumerate(initializer.instructions):
             if instruction.mnemonic == "call" and "consumeBytes" in instruction.operands:
                 pointer = registers.get("rcx")
                 length = registers.get("rdx")
-                if isinstance(pointer, Address) and isinstance(length, Constant):
+                if isinstance(pointer, Address) and _is_exact_constant(length):
                     consumers.append((index, pointer, length.value))
             _execute_register_instruction(instruction, registers)
         ranges = find_byte_zero_loops(initializer)
