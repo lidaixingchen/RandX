@@ -1,9 +1,10 @@
 	namespace detail
 	{
-		inline std::vector<std::size_t> MakeIndexPopulation(std::size_t size)
+		template <class Index = std::size_t>
+		inline std::vector<Index> MakeIndexPopulation(std::size_t size)
 		{
-			std::vector<std::size_t> indices(size);
-			std::iota(indices.begin(), indices.end(), std::size_t{0});
+			std::vector<Index> indices(size);
+			std::iota(indices.begin(), indices.end(), Index{0});
 			return indices;
 		}
 
@@ -20,20 +21,32 @@
 			result.reserve(count);
 			auto& engine = getEngine();
 
-			if (populationSize - count <= count)
+			// 每个稀疏位置按键值、节点链接和桶引用估算空间。用除法比较，避免容量乘积溢出。
+			using IndexMap = std::unordered_map<std::size_t, std::size_t>;
+			constexpr auto sparseEntryBytes = sizeof(IndexMap::value_type) + 2 * sizeof(void*);
+			const bool compact = populationSize - 1 <= (std::numeric_limits<std::uint32_t>::max)();
+			const auto indexBytes = compact ? sizeof(std::uint32_t) : sizeof(std::size_t);
+			const auto indicesPerEntry = sparseEntryBytes / indexBytes;
+			if ((populationSize - 1) / indicesPerEntry < count)
 			{
-				auto indices = MakeIndexPopulation(populationSize);
-				for (auto remaining = populationSize; result.size() < count; --remaining)
+				const auto drawDense = [&](auto indices)
 				{
-					const auto selected = draw(engine, remaining - 1);
-					result.push_back(indices[selected]);
-					indices[selected] = indices[remaining - 1];
-				}
+					for (auto remaining = populationSize; result.size() < count; --remaining)
+					{
+						const auto selected = draw(engine, remaining - 1);
+						result.push_back(indices[selected]);
+						indices[selected] = indices[remaining - 1];
+					}
+				};
+				if (compact)
+					drawDense(MakeIndexPopulation<std::uint32_t>(populationSize));
+				else
+					drawDense(MakeIndexPopulation(populationSize));
 			}
 			else
 			{
 				// 虚拟索引数组只存储被移动且仍可抽取的位置。
-				std::unordered_map<std::size_t, std::size_t> moved;
+				IndexMap moved;
 				moved.reserve(count);
 				for (auto remaining = populationSize; result.size() < count; --remaining)
 				{

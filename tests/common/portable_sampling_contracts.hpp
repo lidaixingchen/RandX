@@ -242,16 +242,39 @@ TEST_SUITE("公共/基础/抽样")
 	{
 		std::mt19937_64 actual(kSeed);
 		auto reference = actual;
-		constexpr auto denseBoundary = kSmallPopulation / 2;
-		for (const auto count : {kSparseSampleCount, denseBoundary, kDenseSampleCount})
+		constexpr std::size_t population = 256;
+		constexpr auto eighth = population / 8;
+		constexpr auto quarter = population / 4;
+		constexpr auto half = population / 2;
+		std::mt19937_64 ordinary(kSeed);
+		auto ordinary_reference = ordinary;
+		for (const auto count : {kSparseSampleCount, eighth - 1, eighth, eighth + 1,
+			quarter - 1, quarter, quarter + 1, half - 1, half, half + 1})
 		{
-			CHECK(RandX::portable::RandSampleIndices(actual, kSmallPopulation, count)
-				== ReferenceIndices(reference, kSmallPopulation, count));
+			CAPTURE(count);
+			CHECK(RandX::portable::RandSampleIndices(actual, population, count)
+				== ReferenceIndices(reference, population, count));
 			CHECK(actual == reference);
+
+			std::vector<std::size_t> pool(population);
+			std::iota(pool.begin(), pool.end(), std::size_t{0});
+			const auto sample = RandX::RandSampleIndices(ordinary, population, count);
+			REQUIRE(sample.size() == count);
+			for (const auto value : sample)
+			{
+				std::uniform_int_distribution<std::uint64_t> pick(0, pool.size() - 1);
+				const auto position = static_cast<std::size_t>(pick(ordinary_reference));
+				CHECK(value == pool[position]);
+				std::swap(pool[position], pool.back());
+				pool.pop_back();
+			}
+			CHECK(ordinary == ordinary_reference);
 		}
-		ScriptedEngine<kWordMax, kSparseSampleCount> sparse({6, 7, 6});
-		const std::vector<std::size_t> movedTail{6, 0, 7};
-		CHECK(RandX::portable::RandSampleIndices(sparse, kSmallPopulation, kSparseSampleCount) == movedTail);
+		constexpr std::size_t sparse_population = 32;
+		constexpr auto tail = sparse_population - 1;
+		ScriptedEngine<kWordMax, kSparseSampleCount> sparse({tail - 1, tail, tail - 1});
+		const std::vector<std::size_t> movedTail{tail - 1, 0, tail};
+		CHECK(RandX::portable::RandSampleIndices(sparse, sparse_population, kSparseSampleCount) == movedTail);
 		CHECK(sparse.calls == kSparseSampleCount);
 
 		const auto largestPopulation = (std::numeric_limits<std::size_t>::max)();
