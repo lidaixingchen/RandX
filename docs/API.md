@@ -482,6 +482,10 @@ SFC64 的计数器使全零完整快照可以正常推进，状态构造和 `des
 
 状态构造、反序列化与播种是不同契约，不能将某一入口的处理泛化到所有入口。共同回归测试位于 `tests/common/engine_contracts.hpp` 和 `tests/common/serialization_contracts.hpp`。
 
+### 带类型信息的引擎快照
+
+用 `std::string snapshot = RandX::SaveState(engine)` 持久化七种内置 PRNG 的状态，通过 `RandX::RestoreState(engine, snapshot)` 恢复。快照含引擎名称、格式版本和状态布局版本。格式、引擎或状态不匹配时抛出 `std::invalid_argument` 并保留目标状态。两套头文件可以互读同一引擎的快照。具体格式和示例见[引擎状态快照](状态快照.md)。
+
 ### operator<< / operator>>
 
 ```cpp
@@ -494,7 +498,7 @@ std::basic_istream<CharT, Traits>& operator>>(std::basic_istream<CharT, Traits>&
 
 两版本的流接口要求状态为非空 `std::array<uint32_t, N>` 或 `std::array<uint64_t, N>`，`serialize() const` 精确返回该状态类型，`deserialize` 可接收状态左值并精确返回 `void`。自定义引擎迁移时须满足这些签名与状态条件；该约束收紧按破坏性变更管理。
 
-格式为空格分隔的十进制状态字。SplitMix64 通过标量 `serialize()`／`deserialize()` 保存恢复状态，ChaCha20 不提供这些流接口。流式输入失败时设置 failbit 并保留原引擎状态；状态有效性按各引擎政策判断。
+格式为空格分隔的十进制状态字。SplitMix64 通过标量 `serialize()`／`deserialize()` 保存恢复状态，ChaCha20 不提供这些流接口。流式输入失败时设置 failbit 并保留原引擎状态；状态有效性按各引擎政策判断。自定义数组引擎默认接受全部可表示状态，包括全零。需要约束时，在首次流输入前特化 `RandX::EngineStateTraits<Engine>`，提供 `static bool IsValid(const Engine::state_type&) noexcept`。流格式仅保存状态字，调用方负责选择同类型引擎。
 
 ---
 

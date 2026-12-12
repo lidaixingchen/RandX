@@ -85,6 +85,8 @@
 # include <cassert>
 # include <string>
 # include <string_view>
+# include <charconv>
+# include <system_error>
 # include <unordered_set>
 # include <vector>
 # include <iterator>

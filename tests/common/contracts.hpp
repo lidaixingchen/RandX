@@ -3,6 +3,7 @@
 
 #include "engine_contracts.hpp"
 #include "serialization_contracts.hpp"
+#include "state_snapshot_contracts.hpp"
 #include "sampling_contracts.hpp"
 #include "distribution_contracts.hpp"
 #include "convenience_contracts.hpp"

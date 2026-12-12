@@ -190,9 +190,11 @@
 // @randx-include ../common/serialization/stream_write_body.inc
 
 	// 流式恢复引擎状态
-	// 若解析失败（读取不足、流错误或状态非法/全零），setstate(failbit) 且引擎状态保持不变
+	// 若解析失败（读取不足、流错误或状态非法），setstate(failbit) 且引擎状态保持不变
 	// （与 std::random_engine 一致：先读取到临时 state，全部成功才 deserialize）
 	template <class CharT, class Traits, detail::SerializableEngine Engine>
 	std::basic_istream<CharT, Traits>&
 	operator>>(std::basic_istream<CharT, Traits>& is, Engine& engine)
 // @randx-include ../common/serialization/stream_read_body.inc
+
+// @randx-include ../common/serialization/state_snapshot.inc

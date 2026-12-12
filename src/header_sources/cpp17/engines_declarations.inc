@@ -13,7 +13,7 @@
 	[[nodiscard]]
 	inline constexpr double DoubleFromBits(Uint64 i) noexcept;
 
-	class SFC64;
+// @randx-include ../common/engines/engine_state_policy_definition.inc
 
 	// ── 引擎基础设施（提前定义，供 EngineBase CRTP 基类使用） ──
 	namespace detail
@@ -33,12 +33,6 @@
 		}
 
 // @randx-include ../common/engines/state_validation.inc
-
-// @randx-include ../common/engines/engine_state_policy_definition.inc
-
-// @randx-include ../common/engines/state_policy_definition.inc
-
-// @randx-include ../common/engines/is_valid_snapshot_definition.inc
 
 		template <class S, class = void>
 		struct is_seed_sequence_helper : std::false_type {};
@@ -605,3 +599,5 @@
 	static_assert(sizeof(SFC64) == 32, "SFC64 size changed");
 	static_assert(sizeof(RomuDuoJr) == 16, "RomuDuoJr size changed");
 	static_assert(sizeof(SplitMix64) == 8, "SplitMix64 size changed");
+
+// @randx-include ../common/engines/engine_state_traits.inc

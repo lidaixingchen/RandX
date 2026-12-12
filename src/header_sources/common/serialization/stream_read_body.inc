@@ -14,7 +14,7 @@
 		{
 		}
 
-		if (i == state.size() && detail::IsValidSnapshot<Engine>(state))
+		if (i == state.size() && EngineStateTraits<Engine>::IsValid(state))
 		{
 			engine.deserialize(state);
 		}

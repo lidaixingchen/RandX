@@ -11,7 +11,7 @@
 	[[nodiscard]]
 	inline constexpr double DoubleFromBits(Uint64 i) noexcept;
 
-	class SFC64;
+// @randx-include ../common/engines/engine_state_policy_definition.inc
 
 	// ── 引擎基础设施（提前定义，供 EngineBase CRTP 基类使用） ──
 	namespace detail
@@ -30,12 +30,6 @@
 
 		// 检测状态数组是否全零（全零是 xoshiro/xoroshiro 的吸收态）
 // @randx-include ../common/engines/state_validation.inc
-
-// @randx-include ../common/engines/engine_state_policy_definition.inc
-
-// @randx-include ../common/engines/state_policy_definition.inc
-
-// @randx-include ../common/engines/is_valid_snapshot_definition.inc
 
 		template <class S>
 		concept SeedSequence =
@@ -571,3 +565,5 @@
 	static_assert(sizeof(SFC64) == 32);
 	static_assert(sizeof(RomuDuoJr) == 16);
 	static_assert(sizeof(SplitMix64) == 8);
+
+// @randx-include ../common/engines/engine_state_traits.inc
