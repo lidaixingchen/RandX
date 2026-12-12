@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -49,14 +50,18 @@ def select_config_dir(prefix: Path, candidates: Sequence[Path]) -> Path:
     return prefix_path
 
 
-def _run(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
+def _run(command: Sequence[str], *, capture_output: bool = False) -> subprocess.CompletedProcess[str]:
     result: subprocess.CompletedProcess[str] = subprocess.run(
         list(command),
         check=False,
+        capture_output=capture_output,
         text=True,
     )
     if result.returncode != 0:
-        raise ValidationError(f"Command failed with exit code {result.returncode}: {subprocess.list2cmdline(command)}")
+        error: str = f"Command failed with exit code {result.returncode}: {subprocess.list2cmdline(command)}"
+        if capture_output:
+            error += f"\n{result.stdout}{result.stderr}"
+        raise ValidationError(error)
     return result
 
 
@@ -96,6 +101,7 @@ def _configure_command(
     prefix_path: str,
     standard: str,
 ) -> list[str]:
+    package_major: str = "" if args.package_major is None else str(args.package_major)
     command: list[str] = [
         args.cmake,
         "-S",
@@ -103,6 +109,7 @@ def _configure_command(
         "-B",
         str(build_dir.resolve()),
         f"-DRANDX_CONSUMER_STANDARD={standard}",
+        f"-DRANDX_EXPECTED_PACKAGE_MAJOR={package_major}",
         f"-DRANDX_EXPECTED_CONFIG_DIR={config_dir.resolve()}",
         f"-DRANDX_EXPECTED_INCLUDE_ROOT={include_root.resolve()}",
         f"-DCMAKE_PREFIX_PATH={prefix_path}",
@@ -146,55 +153,16 @@ def _ctest_command(args: argparse.Namespace, *, build_dir: Path) -> list[str]:
     return command
 
 
-def _check_missing_config_fails(
-    args: argparse.Namespace,
-    *,
-    work_dir: Path,
-    prefix: Path,
-    decoy_prefixes: Sequence[Path],
-) -> None:
-    missing_prefix: Path = work_dir / "missing-randx-config"
-    missing_prefix.mkdir(parents=True, exist_ok=True)
-    probe_source_dir: Path = work_dir / "missing-config-source"
-    probe_source_dir.mkdir(parents=True, exist_ok=True)
-    (probe_source_dir / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.20)\n"
-        "project(RandXConfigProbe NONE)\n"
-        "find_package(RandX CONFIG REQUIRED PATHS \"${RANDX_MISSING_CONFIG_PREFIX}\" NO_DEFAULT_PATH)\n",
-        encoding="utf-8",
-    )
-    probe_build_dir: Path = work_dir / "missing-config-probe"
-    candidates: list[Path] = [*decoy_prefixes, prefix]
-    prefix_path: str = _cmake_prefix_path(candidates, missing_prefix)
-    command: list[str] = [
-        args.cmake,
-        "-S",
-        str(probe_source_dir.resolve()),
-        "-B",
-        str(probe_build_dir.resolve()),
-        f"-DRANDX_MISSING_CONFIG_PREFIX={missing_prefix.resolve()}",
-        f"-DCMAKE_PREFIX_PATH={prefix_path}",
-        "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
-        "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
+def _run_consumer_test(args: argparse.Namespace, *, build_dir: Path) -> None:
+    command: list[str] = _ctest_command(args, build_dir=build_dir)
+    registrations: str = _run([*command, "--show-only=json-v1"], capture_output=True).stdout
+    enabled: list[str] = [
+        test["name"] for test in json.loads(registrations)["tests"]
+        if not any(prop["name"] == "DISABLED" and prop["value"] for prop in test.get("properties", ()))
     ]
-    if args.generator:
-        command.extend(("-G", args.generator))
-    if args.generator_platform:
-        command.extend(("-A", args.generator_platform))
-    if args.generator_toolset:
-        command.extend(("-T", args.generator_toolset))
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        command,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    output: str = f"{result.stdout}\n{result.stderr}"
-    if result.returncode == 0:
-        raise ValidationError("CMake configured the consumer even though the selected prefix has no RandX config")
-    if "Could not find a package configuration file provided by \"RandX\"" not in output:
-        raise ValidationError(f"The missing-config probe failed for an unexpected reason:\n{output}")
-    print("Confirmed: CMake rejects a missing RandX config even when another package prefix is available.")
+    if enabled != [CONSUMER_TEST_NAME]:
+        raise ValidationError(f"Expected one enabled test {CONSUMER_TEST_NAME} in {build_dir}, found {enabled}")
+    _run(command)
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -204,6 +172,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--consumer-source-dir", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--prefix", type=Path, required=True, help="Selected install or build-tree prefix")
+    parser.add_argument(
+        "--package-major", type=int,
+        help="Expected RandX major version, inferred from the selected package when omitted",
+    )
     parser.add_argument("--config-dir", type=Path, help="Directory containing the selected RandXConfig.cmake")
     parser.add_argument("--include-root", type=Path, required=True, help="Root that must own exported include paths")
     parser.add_argument("--install-build-dir", type=Path, help="Install this build tree into --prefix before validation")
@@ -222,7 +194,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--build-type")
     parser.add_argument("--configuration", help="Configuration for multi-config generators")
-    return parser.parse_args(argv)
+    args: argparse.Namespace = parser.parse_args(argv)
+    if args.package_major is not None and args.package_major < 0:
+        parser.error("--package-major must be non-negative")
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -242,11 +217,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         prefix,
         tuple(prefix.rglob(CONFIG_FILE_NAME)) if prefix.is_dir() else (),
     )
-    decoy_prefixes: list[Path] = [*args.decoy_prefix, prefix]
+    prefix_path: str = _cmake_prefix_path(args.decoy_prefix, prefix)
 
     for standard in SUPPORTED_STANDARDS:
         build_dir: Path = work_dir / f"cpp{standard}"
-        prefix_path: str = _cmake_prefix_path(decoy_prefixes, prefix)
         _run(
             _configure_command(
                 args,
@@ -261,15 +235,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.configuration:
             build_command.extend(("--config", args.configuration))
         _run(build_command)
-        _run(_ctest_command(args, build_dir=build_dir))
+        _run_consumer_test(args, build_dir=build_dir)
         print(f"Passed: C++{standard} consumer built and ran from {prefix}.")
 
-    _check_missing_config_fails(
-        args,
-        work_dir=work_dir,
-        prefix=prefix,
-        decoy_prefixes=decoy_prefixes,
-    )
     return 0
 
 

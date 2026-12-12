@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from validate_installed_consumers import (
     _configure_command,
     _ctest_command,
     _resolve_ctest,
+    _run_consumer_test,
     main,
 )
 
@@ -25,13 +27,14 @@ class ConfigSelectionTests(unittest.TestCase):
         args = _parse_args([
             "--consumer-source-dir", "examples/consumer_validation", "--work-dir", "work",
             "--prefix", str(prefix), "--include-root", str(prefix), "--generator", "Ninja",
-            "--make-program", make_program,
+            "--make-program", make_program, "--package-major", "2",
             "--resource-compiler", resource_compiler, "--manifest-tool", manifest_tool,
         ])
         command: list[str] = _configure_command(
             args, build_dir=Path("work/cpp17"), config_dir=prefix, include_root=prefix,
             prefix_path=str(prefix), standard="17",
         )
+        self.assertIn("-DRANDX_EXPECTED_PACKAGE_MAJOR=2", command)
         self.assertIn(f"-DCMAKE_MAKE_PROGRAM={make_program}", command)
         self.assertIn(f"-DCMAKE_RC_COMPILER={resource_compiler}", command)
         self.assertIn(f"-DCMAKE_MT={manifest_tool}", command)
@@ -79,6 +82,7 @@ class ConsumerExecutionTests(unittest.TestCase):
         )
 
         self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
+        self.assertIn("-DRANDX_EXPECTED_PACKAGE_MAJOR=", command)
 
     def test_ctest_command_selects_the_consumer_test_and_configuration(self) -> None:
         args = _parse_args([
@@ -120,13 +124,16 @@ class ConsumerExecutionTests(unittest.TestCase):
         emulator: str = "python.exe;emulator.py;emulator.log"
         commands: list[list[str]] = []
 
-        def record_command(command: list[str]) -> None:
+        def record_command(
+            command: list[str], *, capture_output: bool = False,
+        ) -> subprocess.CompletedProcess[str]:
             commands.append(command)
+            output: str = '{"tests": [{"name": "randx_consumer_run"}]}' if capture_output else ""
+            return subprocess.CompletedProcess(command, 0, stdout=output)
 
         with (
             patch("validate_installed_consumers._run", side_effect=record_command),
             patch("validate_installed_consumers.select_config_dir", return_value=prefix / "share" / "RandX"),
-            patch("validate_installed_consumers._check_missing_config_fails"),
         ):
             result: int = main([
                 "--consumer-source-dir", "examples/consumer_validation", "--work-dir", str(work_dir),
@@ -141,11 +148,28 @@ class ConsumerExecutionTests(unittest.TestCase):
             self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
 
         ctest_commands: list[list[str]] = [command for command in commands if command[0] == "ctest.exe"]
-        self.assertEqual(len(ctest_commands), 2)
+        self.assertEqual(len(ctest_commands), 4)
+        self.assertEqual(sum("--show-only=json-v1" in command for command in ctest_commands), 2)
         for command in ctest_commands:
             self.assertIn("--output-on-failure", command)
             self.assertIn("^randx_consumer_run$", command)
             self.assertEqual(command[command.index("-C") + 1], "Release")
+
+    def test_consumer_requires_one_enabled_test(self) -> None:
+        args = _parse_args([
+            "--consumer-source-dir", "examples/consumer_validation", "--work-dir", "work",
+            "--prefix", "selected-prefix", "--include-root", "selected-prefix", "--ctest", "ctest",
+        ])
+        for registrations in (
+            '{"tests": []}',
+            '{"tests": [{"name": "randx_consumer_run", "properties": [{"name": "DISABLED", "value": true}]}]}',
+        ):
+            with self.subTest(registrations=registrations), patch("validate_installed_consumers._run") as run:
+                run.return_value = subprocess.CompletedProcess([], 0, stdout=registrations)
+                with self.assertRaisesRegex(ValidationError, "randx_consumer_run"):
+                    _run_consumer_test(args, build_dir=Path("work/cpp17"))
+                run.assert_called_once()
+                self.assertIn("--show-only=json-v1", run.call_args.args[0])
 
 
 if __name__ == "__main__":

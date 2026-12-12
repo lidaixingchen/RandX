@@ -389,6 +389,7 @@ if(RANDX_BUILD_TESTS)
             --cmake "${CMAKE_COMMAND}"
             --ctest "${CMAKE_CTEST_COMMAND}"
             --consumer-source-dir "${CMAKE_CURRENT_SOURCE_DIR}/examples/consumer_validation"
+            --package-major "${PROJECT_VERSION_MAJOR}"
             --generator "${CMAKE_GENERATOR}"
         )
         if(CMAKE_CROSSCOMPILING_EMULATOR)

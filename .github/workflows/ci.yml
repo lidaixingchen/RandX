@@ -967,11 +967,11 @@ jobs:
         run: cmake --build build/secure-wipe --config Release --target test_secure_wipe_capabilities_cpp17_apple_default test_secure_wipe_capabilities_cpp17_apple_optin test_secure_wipe_capabilities_cpp17_portable test_secure_wipe_capabilities_cpp23_apple_default test_secure_wipe_capabilities_cpp23_apple_optin test_secure_wipe_capabilities_cpp23_portable
       - name: Run capability tests
         if: matrix.compiler != 'mingw'
-        run: ctest --test-dir build/secure-wipe -C Release -R '^test_secure_wipe_capabilities_' --output-on-failure
+        run: ctest --test-dir build/secure-wipe -C Release -R '^test_secure_wipe_capabilities_' --no-tests=error --output-on-failure
       - name: Run MinGW capability tests
         if: matrix.compiler == 'mingw'
         shell: msys2 {0}
-        run: ctest --test-dir build/secure-wipe -C Release -R '^test_secure_wipe_capabilities_' --output-on-failure
+        run: ctest --test-dir build/secure-wipe -C Release -R '^test_secure_wipe_capabilities_' --no-tests=error --output-on-failure
       - name: Build triangular contracts and observations
         if: matrix.compiler != 'mingw'
         run: cmake --build build/secure-wipe --config Release --target test_triangular_cpp17 test_triangular_cpp23 gen_triangular_cpp17 gen_triangular_cpp23 --parallel 1
@@ -981,11 +981,11 @@ jobs:
         run: cmake --build build/secure-wipe --config Release --target test_triangular_cpp17 test_triangular_cpp23 gen_triangular_cpp17 gen_triangular_cpp23 --parallel 1
       - name: Run triangular contracts and observations
         if: matrix.compiler != 'mingw'
-        run: ctest --test-dir build/secure-wipe -C Release -R '^test_triangular_' --output-on-failure
+        run: ctest --test-dir build/secure-wipe -C Release -R '^test_triangular_' --no-tests=error --output-on-failure
       - name: Run MinGW triangular contracts and observations
         if: matrix.compiler == 'mingw'
         shell: msys2 {0}
-        run: ctest --test-dir build/secure-wipe -C Release -R '^test_triangular_' --output-on-failure
+        run: ctest --test-dir build/secure-wipe -C Release -R '^test_triangular_' --no-tests=error --output-on-failure
       - name: Upload capability and triangular binaries and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -1141,14 +1141,14 @@ jobs:
           cmake --build build/consumer-validation --target \
             test_integer_distribution_type_probe_cpp17 \
             test_integer_distribution_type_probe_cpp23
-          ctest --test-dir build/consumer-validation \
-            -R '^test_integer_distribution_type_probe_cpp(17|23)$' --output-on-failure
-      - name: Validate consumers on Unix
-        if: runner.os != 'Windows'
-        run: ctest --test-dir build/consumer-validation -R '^test_(build_tree|installed)_consumers$' --output-on-failure
-      - name: Validate consumers on Windows
-        if: runner.os == 'Windows'
-        run: ctest --test-dir build/consumer-validation -C Release -R '^test_(build_tree|installed)_consumers$' --output-on-failure
+          for standard in 17 23; do
+            ctest --test-dir build/consumer-validation --no-tests=error --output-on-failure \
+              -R "^test_integer_distribution_type_probe_cpp${standard}$"
+          done
+      - name: Validate build-tree consumers
+        run: ctest --test-dir build/consumer-validation -C Release -R '^test_build_tree_consumers$' --no-tests=error --output-on-failure
+      - name: Validate installed consumers
+        run: ctest --test-dir build/consumer-validation -C Release -R '^test_installed_consumers$' --no-tests=error --output-on-failure
 
   coverage:
     needs: [header-generation-ubuntu, header-generation-windows]
@@ -1227,7 +1227,7 @@ jobs:
             test_secure_wipe_capabilities_cpp23_native \
             test_secure_wipe_capabilities_cpp23_portable
           ctest --test-dir coverage-security \
-            -R '^test_secure_wipe_capabilities_' --output-on-failure
+            -R '^test_secure_wipe_capabilities_' --no-tests=error --output-on-failure
           lcov --ignore-errors inconsistent --capture --directory coverage-security \
             --output-file coverage-security/coverage.info --gcov-tool gcov-14 --branch-coverage \
             --include "$PWD/RandX.hpp" --include "$PWD/RandX_Cpp17.hpp"
